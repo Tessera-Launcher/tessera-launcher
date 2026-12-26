@@ -1,75 +1,159 @@
+use iced::widget::{Space, button, column, container, row, text};
+use iced::{Center, Element, Fill, Length};
 
-use iced::widget::{button, column, container, row, text, Space};
-use iced::{Border, Color, Element, Fill};
-
+use crate::app::{Launch, Tessera};
+use crate::data::{Loader, Profile};
 use crate::message::Message;
+use crate::theme::colors::{self, alpha};
+use crate::theme::{spacing, typography};
+use crate::ui::components::common::{
+    fill_rounded, icon, icon_button, loader_icon, plural_mods, primary,
+};
+use crate::ui::icons;
 
-const CARD: Color = Color::from_rgb(0.075, 0.085, 0.08);
-const GREEN: Color = Color::from_rgb(0.72, 0.94, 0.30);
-const WHITE: Color = Color::from_rgb(0.90, 0.92, 0.89);
-const MUTED: Color = Color::from_rgb(0.48, 0.52, 0.49);
+pub fn view<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> {
+    let version = if profile.loader == Loader::Vanilla {
+        format!("{} · Vanilla", profile.mc)
+    } else {
+        format!(
+            "{} · {} {}",
+            profile.mc,
+            profile.loader.label(),
+            profile.loader_version
+        )
+    };
 
-pub fn view() -> Element<'static, Message> {
-    let instance_info = column![
-        text("FABRIC OPT")
-            .size(10)
-            .color(GREEN),
-
-        text("Fabric Opt")
-            .size(27)
-            .color(WHITE),
-
+    let chip = container(
         row![
-            text("Minecraft 1.21.4").size(11).color(MUTED),
-            text("•").size(11).color(GREEN),
-            text("Fabric 0.16.10").size(11).color(MUTED),
-            text("•").size(11).color(GREEN),
-            text("Java 21").size(11).color(MUTED),
+            icon(loader_icon(profile.loader), 12.0, colors::TEXT_SECONDARY),
+            text(version)
+                .size(11.0)
+                .font(typography::MONO)
+                .color(colors::TEXT_SECONDARY),
         ]
-        .spacing(8),
+        .spacing(6.0)
+        .align_y(Center),
+    )
+    .padding([6.0, 8.0])
+    .style(fill_rounded(alpha(iced::Color::WHITE, 0.04), 8.0));
+
+    let count = profile.installed.len();
+    let disabled = profile.installed.iter().filter(|i| !i.enabled).count();
+    let mut summary = format!("{count} {}", plural_mods(count));
+    if disabled > 0 {
+        summary.push_str(&format!(" · отключено {disabled}"));
+    }
+
+    let mut meta = row![text(summary).size(12.0).color(colors::TEXT_MUTED)].spacing(16.0);
+    if let Some(last) = profile.last_launch {
+        meta = meta.push(
+            text(format!("Последний запуск: {last}"))
+                .size(12.0)
+                .color(colors::TEXT_MUTED),
+        );
+    }
+
+    let info = column![
+        row![
+            text(&profile.name).size(22.0).font(typography::SEMIBOLD),
+            chip,
+        ]
+        .spacing(10.0)
+        .align_y(Center),
+        meta,
     ]
-        .spacing(7);
+    .spacing(8.0);
 
-    let play_button = button(
-        row![
-            text("▶").size(15).color(Color::BLACK),
-            text("PLAY").size(14).color(Color::BLACK),
-        ]
-            .spacing(10)
-            .align_y(iced::Alignment::Center)
-    )
-        .padding([13, 28])
-        .style(|_, status| button::Style {
-            background: Some(
-                if matches!(status, button::Status::Hovered) {
-                    Color::from_rgb(0.82, 1.0, 0.40).into()
-                } else {
-                    GREEN.into()
-                }
-            ),
-            text_color: Color::BLACK,
-            border: Border::default().rounded(8),
-            ..Default::default()
-        })
-        .on_press(Message::PlayPressed);
+    let actions = row![
+        icon_button(
+            icons::FOLDER_OPEN,
+            38.0,
+            Message::Notice("Открытие папки игры пока не подключено"),
+        ),
+        icon_button(icons::SETTINGS, 38.0, Message::OpenSettings),
+        icon_button(
+            icons::HISTORY,
+            38.0,
+            Message::SubTab(crate::data::SubTab::Logs),
+        ),
+        play_button(app, profile),
+    ]
+    .spacing(6.0)
+    .align_y(Center);
 
-    container(
-        row![
-            instance_info,
-            Space::new().width(Fill),
-            play_button,
-        ]
-            .align_y(iced::Alignment::Center)
-    )
-        .padding(20)
+    let mut content =
+        column![row![info, Space::new().width(Fill), actions].align_y(Center)].spacing(12.0);
+
+    if let Launch::Starting {
+        profile: id,
+        progress,
+    } = app.launch
+    {
+        if id == profile.id {
+            content = content.push(progress_rail(progress));
+        }
+    }
+
+    container(content)
         .width(Fill)
-        .style(|_| container::Style {
-            background: Some(CARD.into()),
-            border: Border {
-                radius: 10.into(),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
+        .padding([16.0, spacing::PAGE])
         .into()
+}
+
+fn play_button<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> {
+    let (label, data, message) = match app.launch {
+        Launch::Starting { profile: id, .. } if id == profile.id => {
+            ("Запуск…", icons::REFRESH_CW, None)
+        }
+        Launch::Running { profile: id } if id == profile.id => {
+            ("Остановить", icons::SQUARE, Some(Message::PlayPressed))
+        }
+        _ => ("Играть", icons::PLAY, Some(Message::PlayPressed)),
+    };
+
+    button(
+        row![
+            container(icon(data, 14.0, colors::ACCENT_INK))
+                .center_x(28.0)
+                .center_y(28.0)
+                .style(fill_rounded(alpha(iced::Color::BLACK, 0.1), 8.0)),
+            text(label).size(13.5).font(typography::SEMIBOLD),
+        ]
+        .spacing(10.0)
+        .align_y(Center),
+    )
+    .width(184.0)
+    .height(40.0)
+    .padding([6.0, 12.0])
+    .style(primary)
+    .on_press_maybe(message)
+    .into()
+}
+
+fn progress_rail<'a>(progress: f32) -> Element<'a, Message> {
+    // FillPortion не должен быть нулевым, поэтому ограничиваем 1..=99.
+    let done = (progress as u16).clamp(1, 99);
+
+    let bar = row![
+        container(Space::new())
+            .width(Length::FillPortion(done))
+            .height(5.0)
+            .style(fill_rounded(colors::ACCENT, 3.0)),
+        container(Space::new())
+            .width(Length::FillPortion(100 - done))
+            .height(5.0)
+            .style(fill_rounded(alpha(iced::Color::WHITE, 0.07), 3.0)),
+    ];
+
+    row![
+        text("Подготовка").size(11.0).color(colors::TEXT_SECONDARY),
+        container(bar).width(Fill),
+        button(text("Отмена").size(11.0))
+            .padding(2.0)
+            .style(button::text)
+            .on_press(Message::CancelLaunch),
+    ]
+    .spacing(12.0)
+    .align_y(Center)
+    .into()
 }
