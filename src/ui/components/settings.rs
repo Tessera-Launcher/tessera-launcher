@@ -90,7 +90,7 @@ pub fn view<'a>(
         }
         body = body.push(field(
             format!("Память для игры: {:.1} GB", draft.memory),
-            slider(2.0..=24.0, draft.memory, Message::DraftMemory).step(0.5),
+            slider(2.0..=24.0, draft.memory, Message::DraftMemory).step(0.5_f32),
         ));
         body = body.push(field(
             "Java".into(),
