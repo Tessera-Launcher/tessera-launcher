@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+lighty-launcher = { version = "26.5.12", features = ["all-loaders", "all-mods", "events"] }
+tokio = { version = "1.55.0", features = ["full"] }
+anyhow = "1.0.105"
+tracing-subscriber = "0.3.24"
+ratatui = "0.30.2"
+crossterm = "0.29.0"
