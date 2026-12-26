@@ -285,11 +285,10 @@ impl Tessera {
             Message::Update(slug) => self.update_mods(Some(slug)),
             Message::UpdateAll => self.update_mods(None),
             Message::ToggleMod(slug) => {
-                if let Some(profile) = self.profile_mut() {
-                    if let Some(item) = profile.installed.iter_mut().find(|i| i.slug == slug) {
+                if let Some(profile) = self.profile_mut()
+                    && let Some(item) = profile.installed.iter_mut().find(|i| i.slug == slug) {
                         item.enabled = !item.enabled;
                     }
-                }
             }
             Message::ToggleDetails(slug) => {
                 self.details = (self.details != Some(slug)).then_some(slug);
