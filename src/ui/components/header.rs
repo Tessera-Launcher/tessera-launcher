@@ -87,10 +87,9 @@ pub fn view<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> 
     if let Launch::Starting {
         profile: id,
         progress,
-    } = app.launch
-        && id == profile.id {
-            content = content.push(progress_rail(progress));
-        }
+    } = app.launch && id == profile.id {
+        content = content.push(progress_rail(progress));
+    }
 
     container(content)
         .width(Fill)

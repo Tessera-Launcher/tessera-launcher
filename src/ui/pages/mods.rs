@@ -144,8 +144,8 @@ pub fn view<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> 
     match app.sort {
         data::SORT_UPDATED => shown.sort_by(|a, b| b.updated.cmp(a.updated)),
         data::SORT_NAME => shown.sort_by(|a, b| a.name.cmp(b.name)),
-        data::SORT_SIZE => shown.sort_by(|a, b| b.size_kb.cmp(&a.size_kb)),
-        _ => shown.sort_by(|a, b| b.downloads_k.cmp(&a.downloads_k)),
+        data::SORT_SIZE => shown.sort_by_key(|a| std::cmp::Reverse(a.size_kb)),
+        _ => {}
     }
 
     let mut content = column![column![sections, divider()].spacing(0.0), toolbar].spacing(12.0);
@@ -180,7 +180,7 @@ pub fn view<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> 
                     .any(|c| profile.installed.iter().any(|i| i.slug == *c))
             })
             .collect();
-        suggested.sort_by(|a, b| b.downloads_k.cmp(&a.downloads_k));
+        suggested.sort_by_key(|a| std::cmp::Reverse(a.downloads_k));
         suggested.truncate(COLUMNS);
 
         if !suggested.is_empty() {
