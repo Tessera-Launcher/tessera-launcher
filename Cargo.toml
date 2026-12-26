@@ -14,5 +14,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 iced = { version = "0.14", features = ["tokio", "image", "svg"] }
 
+[lints.cargo]
+unused_dependencies = "allow"
+
 [lints.rust]
 unused_crate_dependencies = "allow"
