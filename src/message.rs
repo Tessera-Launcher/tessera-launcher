@@ -1,0 +1,1 @@
+/// all interface events: clicks, page transitions, etc.

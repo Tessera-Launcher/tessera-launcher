@@ -1,0 +1,1 @@
+/// color palette and overall theme of the application
