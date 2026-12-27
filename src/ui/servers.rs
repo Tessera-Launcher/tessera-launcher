@@ -3,14 +3,15 @@
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 
+use crate::anim::Anim;
 use crate::app::Tessera;
 use crate::message::Message;
 use crate::model::Server;
 use crate::theme::*;
-use crate::ui::widgets::{icon_button, vline};
+use crate::ui::widgets::{icon_button, mix, vline};
 use crate::ui::{icons, style};
 
-pub fn view(app: &Tessera) -> Element<'_, Message> {
+pub fn view(app: &Tessera, shown: f32) -> Element<'_, Message> {
     let header = row![
         text("Серверы").size(11.5).font(SEMIBOLD).width(Fill),
         icon_button(icons::PLUS, 24.0, Message::NewServer),
@@ -35,18 +36,19 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         }
     }
 
-    row![
+    let panel = row![
         container(scrollable(list))
             .width(222.0)
             .height(Fill)
             .style(style::solid(BACKGROUND)),
         vline(Fill),
     ]
-    .into()
+    .width(223.0);
+    container(panel).width(223.0 * shown).clip(true).into()
 }
 
 fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> {
-    let hovered = app.hovered_server.as_deref() == Some(server.address.as_str());
+    let hovered = app.anims.value(&Anim::Server(server.address.clone())) > 0.5;
     let letter = server
         .address
         .split('.')
@@ -56,7 +58,8 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
         .unwrap_or('?')
         .to_ascii_uppercase();
 
-    let online = app.online.get(&server.address).copied();
+    let ping = app.online.get(&server.address).copied();
+    let online = ping.map(|p| p.is_some());
     let name_color = if online == Some(false) {
         TEXT_MUTED
     } else {
@@ -94,7 +97,10 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
     )
     .width(Fill)
     .padding([7.0, 6.0])
-    .style(style::ghost(TEXT))
+    .style(|_, _| button::Style {
+        text_color: TEXT,
+        ..Default::default()
+    })
     .on_press(Message::Join(server.address.clone()));
 
     let side: Element<'a, Message> = if hovered {
@@ -112,8 +118,15 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
         container(dot).center_x(22.0).into()
     };
 
-    mouse_area(row![join, side].align_y(Center))
-        .on_enter(Message::HoverServer(Some(server.address.clone())))
-        .on_exit(Message::HoverServer(None))
+    let key = Anim::Server(server.address.clone());
+    let background = mix(Color::TRANSPARENT, HOVER, app.anims.value(&key));
+    let body = container(row![join, side].align_y(Center)).style(style::boxed(
+        background,
+        Color::TRANSPARENT,
+        6.0,
+    ));
+    mouse_area(body)
+        .on_enter(Message::Hover(key.clone(), true))
+        .on_exit(Message::Hover(key, false))
         .into()
 }
