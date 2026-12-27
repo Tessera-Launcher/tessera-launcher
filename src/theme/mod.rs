@@ -8,14 +8,18 @@ const fn gray(value: u8) -> Color {
 }
 
 pub const BACKGROUND: Color = gray(0x13);
-pub const CHROME: Color = gray(0x14);
-pub const INPUT: Color = gray(0x16);
+pub const RAIL: Color = gray(0x14);
+pub const CARD_HOVER: Color = gray(0x1d);
+pub const INSET: Color = gray(0x15);
+pub const WARN: Color = Color::from_rgb8(0xe2, 0xb4, 0x3b);
+pub const CHROME: Color = gray(0x16);
+pub const INPUT: Color = gray(0x15);
 pub const MODAL: Color = gray(0x18);
-pub const CARD: Color = gray(0x1c);
+pub const CARD: Color = gray(0x19);
 pub const HOVER: Color = gray(0x20);
 pub const SELECTED: Color = gray(0x26);
-pub const BADGE: Color = gray(0x2a);
-pub const LINE: Color = gray(0x22);
+pub const BADGE: Color = gray(0x29);
+pub const LINE: Color = gray(0x21);
 pub const LINE_STRONG: Color = gray(0x39);
 
 pub const TEXT: Color = gray(0xe8);
@@ -41,4 +45,4 @@ pub const BOLD: Font = Font {
     weight: Weight::Bold,
     ..REGULAR
 };
-pub const MONO: Font = Font::MONOSPACE;
+pub const MONO: Font = Font::with_name("JetBrains Mono");
