@@ -162,14 +162,16 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
 
         let mut version = request.version();
         let memory = format!("{}G", request.memory_gb);
-        let mut builder = version
+        let mut jvm = version
             .launch(&profile, JavaDistribution::Temurin)
             .with_event_bus(&bus)
             .with_jvm_options()
             .set("Xmx", memory)
-            .set("Xms", "512M")
-            .set(format!("XX:{}", request.gc.flag()), "")
-            .done();
+            .set("Xms", "512M");
+        for flag in request.gc.jvm_flags() {
+            jvm = jvm.set(format!("XX:{flag}"), "");
+        }
+        let mut builder = jvm.done();
         if let Some(server) = &request.server {
             builder = builder
                 .with_arguments()
