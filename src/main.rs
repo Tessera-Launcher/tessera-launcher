@@ -1,3 +1,4 @@
+mod anim;
 mod app;
 mod backend;
 mod message;
@@ -10,6 +11,9 @@ use lighty_launcher::prelude::AppState;
 
 fn main() -> anyhow::Result<()> {
     AppState::init("Tessera")?;
+    // Смещение часового пояса надёжно читается только до запуска потоков.
+    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
+    app::set_offset(offset);
 
     application(app::Tessera::new, app::Tessera::update, app::Tessera::view)
         .title("Tessera")
@@ -26,6 +30,8 @@ fn main() -> anyhow::Result<()> {
         .font(include_bytes!("../assets/fonts/Inter-Medium.otf").as_slice())
         .font(include_bytes!("../assets/fonts/Inter-SemiBold.otf").as_slice())
         .font(include_bytes!("../assets/fonts/Inter-Bold.otf").as_slice())
+        .font(include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf").as_slice())
         .default_font(theme::REGULAR)
         .run()?;
     Ok(())
