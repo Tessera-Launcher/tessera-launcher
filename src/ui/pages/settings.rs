@@ -1,11 +1,10 @@
 //! Настройки самого лаунчера.
 
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 use lighty_launcher::prelude::AppState;
 
 use crate::app::Tessera;
-use crate::backend::account::DEFAULT_CLIENT_ID;
 use crate::message::Message;
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
@@ -54,22 +53,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         .into(),
     };
 
-    let client = column![
-        text_input(DEFAULT_CLIENT_ID, &app.library.client_id)
-            .on_input(Message::ClientId)
-            .size(12.0)
-            .padding(9.0)
-            .style(style::input),
-        text(format!(
-            "Оставьте поле пустым, чтобы использовать встроенный ID, одобренный \
-             Mojang ({DEFAULT_CLIENT_ID}). Переменная окружения TESSERA_CLIENT_ID \
-             имеет приоритет."
-        ))
-        .size(11.0)
-        .color(TEXT_MUTED),
-    ]
-    .spacing(8.0);
-
     let data = row![
         text(AppState::data_dir().display().to_string())
             .size(11.0)
@@ -84,7 +67,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let content = column![
         text("Настройки").size(18.0).font(BOLD),
         section("Аккаунт", account),
-        section("Вход Microsoft", client.into()),
         section("Папка лаунчера", data.into()),
     ]
     .spacing(12.0)
