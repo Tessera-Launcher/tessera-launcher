@@ -1,5 +1,7 @@
 use iced::window;
 
+use crate::anim::Anim;
+
 use crate::backend::account::AuthStep;
 use crate::backend::game::GameEvent;
 use crate::backend::modrinth::Hit;
@@ -52,6 +54,10 @@ pub enum Message {
     // Навигация
     Open(Page),
     OpenTab(u64),
+    ShowBuild(u64),
+    Hover(Anim, bool),
+    Frame,
+    UpdateAll,
     CloseTab(u64),
     BuildTab(Tab),
     ToggleServers,
@@ -91,8 +97,7 @@ pub enum Message {
     ServerAddress(String),
     ServerBuild(String),
     SaveServer,
-    HoverServer(Option<String>),
-    Pinged(String, bool),
+    Pinged(String, Option<u32>),
     RemoveServer(String),
 
     // Игра
@@ -109,7 +114,6 @@ pub enum Message {
     Auth(u64, AuthStep),
     Copy(String),
     Browse(String),
-    ClientId(String),
     OpenFolder(u64),
     OpenDataFolder,
 }
