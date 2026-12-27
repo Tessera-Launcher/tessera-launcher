@@ -3,10 +3,11 @@
 use iced::widget::{Space, button, column, container, stack, text, tooltip};
 use iced::{Center, Color, Element, Fill, Right};
 
+use crate::anim::Anim;
 use crate::app::Tessera;
 use crate::message::{Message, Page};
 use crate::theme::*;
-use crate::ui::widgets::icon;
+use crate::ui::widgets::{hover, icon, mix};
 use crate::ui::{icons, style};
 
 pub const WIDTH: f32 = 52.0;
@@ -24,29 +25,40 @@ fn hint<'a>(content: impl Into<Element<'a, Message>>, label: &'a str) -> Element
 }
 
 fn item<'a>(
+    app: &'a Tessera,
     data: &'static [u8],
-    label: &'a str,
+    label: &'static str,
     selected: bool,
     on_press: Message,
 ) -> Element<'a, Message> {
-    let color = if selected { TEXT } else { TEXT_SECONDARY };
-    hint(
-        button(
-            container(icon(data, 16.0, color))
-                .center_x(Fill)
-                .center_y(Fill),
-        )
-        .width(34.0)
-        .height(34.0)
-        .padding(0)
-        .style(style::chip(selected))
-        .on_press(on_press),
-        label,
+    let key = Anim::Rail(label);
+    let t = app.anims.value(&key);
+    let idle = Color::from_rgb8(0x86, 0x8d, 0x85);
+    let (color, background) = if selected {
+        (PRIMARY, SELECTED)
+    } else {
+        (mix(idle, TEXT, t), mix(Color::TRANSPARENT, CARD_HOVER, t))
+    };
+    let button = button(
+        container(icon(data, 16.0, color))
+            .center_x(Fill)
+            .center_y(Fill),
     )
+    .width(34.0)
+    .height(34.0)
+    .padding(0)
+    .style(move |_, _| button::Style {
+        background: Some(background.into()),
+        border: iced::border::rounded(8.0),
+        ..Default::default()
+    })
+    .on_press(on_press);
+    hint(hover(key, button), label)
 }
 
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let bell = item(
+        app,
         icons::BELL,
         "Уведомления",
         app.notifications_open,
@@ -82,18 +94,21 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
 
     let content = column![
         item(
+            app,
             icons::LAYOUT_GRID,
             "Контент сборки",
             app.page == Page::Build,
             Message::Open(Page::Build),
         ),
         item(
+            app,
             icons::PACKAGE,
             "Все сборки",
             app.page == Page::Library,
             Message::Open(Page::Library),
         ),
         item(
+            app,
             icons::STAR,
             "Серверы",
             app.servers_open,
@@ -102,6 +117,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         Space::new().height(Fill),
         bell,
         item(
+            app,
             icons::SETTINGS,
             "Настройки",
             app.page == Page::Settings,
@@ -110,12 +126,13 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         launch,
     ]
     .spacing(6.0)
+    .width(Fill)
     .align_x(Center)
     .padding([8.0, 0.0]);
 
     container(content)
         .width(WIDTH)
         .height(Fill)
-        .style(style::solid(CHROME))
+        .style(style::solid(RAIL))
         .into()
 }
