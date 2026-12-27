@@ -30,17 +30,12 @@ pub enum AuthStep {
     Failed(String),
 }
 
-/// client ID из переменной окружения или сохранённых настроек;
-/// если ничего не задано — встроенный одобренный ID.
-pub fn resolve_client_id(configured: &str) -> String {
+/// Встроенный ID; переменная окружения оставлена для своего приложения.
+pub fn resolve_client_id() -> String {
     std::env::var("TESSERA_CLIENT_ID")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .or_else(|| {
-            let v = configured.trim();
-            (!v.is_empty()).then(|| v.to_string())
-        })
         .unwrap_or_else(|| DEFAULT_CLIENT_ID.to_string())
 }
 
@@ -59,7 +54,7 @@ pub fn explain(error: &str) -> String {
     } else if lower.contains("aadsts70002") {
         "В регистрации Azure не включён «Allow public client flows».".into()
     } else if lower.contains("aadsts700016") || lower.contains("aadsts901002") {
-        "Неверный Application (client) ID в настройках.".into()
+        "Неверный Application (client) ID.".into()
     } else if lower.contains("device code expired")
         || lower.contains("expired_token")
         || lower.contains("authentication timeout")
@@ -84,19 +79,6 @@ fn remember_token_sync(token: &str) -> Result<(), String> {
         .map_err(|e| format!("Не удалось сохранить вход: {e}"))
 }
 
-/// Синхронная версия. Не вызывать из async-контекста напрямую —
-/// см. `remember_async`.
-pub fn remember(profile: &UserProfile) -> Result<(), String> {
-    if let AuthProvider::Microsoft {
-        refresh_token: Some(token),
-        ..
-    } = &profile.provider
-    {
-        remember_token_sync(token.expose_secret())?;
-    }
-    Ok(())
-}
-
 /// Async-версия для использования внутри Tokio: блокирующий вызов keyring
 /// уходит в blocking-pool, чтобы `zbus` не пытался вложить свой runtime.
 async fn remember_async(profile: &UserProfile) -> Result<(), String> {
@@ -117,12 +99,6 @@ fn saved_token_sync() -> Option<SecretString> {
         .and_then(|e| e.get_password())
         .ok()
         .map(SecretString::from)
-}
-
-/// Синхронная версия. Не вызывать из async-контекста напрямую —
-/// см. `saved_token_async`.
-pub fn saved_token() -> Option<SecretString> {
-    saved_token_sync()
 }
 
 async fn saved_token_async() -> Option<SecretString> {
