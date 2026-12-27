@@ -1,6 +1,6 @@
 //! Стили виджетов.
 
-use iced::widget::{button, container, pick_list, slider, text_input, toggler};
+use iced::widget::{button, container, pick_list, slider, text_input};
 use iced::{Border, Color, Shadow, Theme, Vector, border, overlay::menu};
 
 use crate::theme::*;
@@ -14,7 +14,8 @@ pub fn boxed(background: Color, line: Color, radius: f32) -> impl Fn(&Theme) -> 
         background: Some(background.into()),
         border: Border {
             color: line,
-            width: 1.0,
+            // Даже прозрачная рамка занимает пиксель: без этого пропадают линии.
+            width: if line.a > 0.0 { 1.0 } else { 0.0 },
             radius: radius.into(),
         },
         ..Default::default()
@@ -122,6 +123,7 @@ pub fn dropdown(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     style.background = if hovered { HOVER } else { Color::TRANSPARENT }.into();
     style.text_color = TEXT_SECONDARY;
     style.handle_color = TEXT_SECONDARY;
+    style.placeholder_color = TEXT_SECONDARY;
     style.border = border::rounded(8.0);
     style
 }
@@ -148,26 +150,19 @@ pub fn options(theme: &Theme) -> menu::Style {
     style
 }
 
-pub fn switch(theme: &Theme, status: toggler::Status) -> toggler::Style {
-    let mut style = toggler::default(theme, status);
-    let on = matches!(
-        status,
-        toggler::Status::Active { is_toggled: true }
-            | toggler::Status::Hovered { is_toggled: true }
-    );
-    style.background = if on { LINE_STRONG } else { BADGE }.into();
-    style.background_border_width = 0.0;
-    style.foreground = if on { PRIMARY } else { TEXT_MUTED }.into();
-    style.foreground_border_width = 0.0;
+pub fn memory_slider(theme: &Theme, status: slider::Status) -> slider::Style {
+    let mut style = slider::default(theme, status);
+    style.rail.backgrounds = (PRIMARY.into(), LINE_STRONG.into());
+    style.handle.shape = slider::HandleShape::Circle { radius: 7.0 };
+    style.handle.background = PRIMARY.into();
+    style.handle.border_width = 0.0;
     style
 }
 
-pub fn memory_slider(theme: &Theme, status: slider::Status) -> slider::Style {
-    let mut style = slider::default(theme, status);
-    style.rail.backgrounds = (PRIMARY.into(), TEXT.into());
-    style.handle.shape = slider::HandleShape::Circle { radius: 9.0 };
-    style.handle.background = TEXT_MUTED.into();
-    style.handle.border_color = Color::WHITE;
-    style.handle.border_width = 2.0;
+/// Поле без собственного фона: рамку рисует обёртка с иконкой.
+pub fn bare_input(theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let mut style = input(theme, status);
+    style.background = Color::TRANSPARENT.into();
+    style.border = Border::default();
     style
 }
