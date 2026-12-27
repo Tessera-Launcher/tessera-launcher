@@ -15,6 +15,7 @@ use iced::widget::{Space, column, container, mouse_area, opaque, row, scrollable
 use iced::window::Direction;
 use iced::{Bottom, Color, Element, Fill, Length, Padding, Right};
 
+use crate::anim::Anim;
 use crate::app::Tessera;
 use crate::message::{Message, Page};
 use crate::theme::*;
@@ -28,10 +29,29 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     };
 
     let mut body = row![rail::view(app), vline(Fill)];
-    if app.servers_open {
-        body = body.push(servers::view(app));
-    }
-    body = body.push(container(page).width(Fill).height(Fill));
+    let drawer = app
+        .anims
+        .value_or(&Anim::Drawer, if app.servers_open { 1.0 } else { 0.0 });
+    body = body.push(if drawer > 0.0 {
+        servers::view(app, drawer)
+    } else {
+        nothing()
+    });
+
+    // Новый экран чуть поднимается и проявляется из фона.
+    let shown = app.anims.value_or(&Anim::Page, 1.0);
+    let veil = container(Space::new())
+        .width(Fill)
+        .height(Fill)
+        .style(style::solid(Color {
+            a: 0.6 * (1.0 - shown),
+            ..BACKGROUND
+        }));
+    let page = container(page)
+        .width(Fill)
+        .height(Fill)
+        .padding(Padding::ZERO.top(6.0 * (1.0 - shown)));
+    body = body.push(stack![page, veil]);
 
     let base = container(column![titlebar::view(app), line(), body.height(Fill)])
         .width(Fill)
@@ -89,11 +109,13 @@ fn modal(app: &Tessera) -> Element<'_, Message> {
     let Some(modal) = &app.modal else {
         return nothing();
     };
+    let shown = app.anims.value_or(&Anim::Modal, 1.0);
     let dialog = container(opaque(modals::view(app, modal)))
         .center_x(Fill)
         .center_y(Fill)
+        .padding(Padding::ZERO.top(14.0 * (1.0 - shown)))
         .style(style::solid(Color {
-            a: 0.75,
+            a: 0.75 * shown,
             ..Color::BLACK
         }));
     opaque(mouse_area(dialog).on_press(Message::CloseModal))
@@ -112,7 +134,12 @@ fn toast(app: &Tessera) -> Element<'_, Message> {
         .height(Fill)
         .align_x(Right)
         .align_y(Bottom)
-        .padding(16.0)
+        .padding(Padding {
+            top: 16.0,
+            right: 16.0,
+            left: 16.0,
+            bottom: 16.0 * app.anims.value_or(&Anim::Toast, 1.0),
+        })
         .into()
 }
 
