@@ -3,12 +3,13 @@
 use iced::widget::{Space, button, column, container, progress_bar, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 
-use crate::app::{Tessera, now};
+use crate::anim::Anim;
+use crate::app::Tessera;
 use crate::message::{Message, Tab};
 use crate::model::{Build, java_major};
 use crate::theme::*;
-use crate::ui::pages::content;
-use crate::ui::widgets::{badge, cube, empty, icon_button, labelled, line};
+use crate::ui::pages::{content, overview};
+use crate::ui::widgets::{badge, hover, icon_button, labelled, line, mix, pack_tile};
 use crate::ui::{icons, style};
 
 pub const PAD: f32 = 22.0;
@@ -23,30 +24,41 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             };
             button(container(label).center_x(Fill))
                 .width(108.0)
-                .padding([8.0, 0.0])
+                .padding([9.0, 0.0])
                 .style(style::primary)
                 .on_press_maybe(run.pid.map(|_| Message::Stop))
                 .into()
         }
         _ => button(container(labelled(icons::PLAY, "Играть", PRIMARY_INK)).center_x(Fill))
             .width(92.0)
-            .padding([8.0, 0.0])
+            .padding([9.0, 0.0])
             .style(style::primary)
             .on_press(Message::Play(build.id))
             .into(),
     };
 
     let header = row![
-        cube(36.0),
-        text(&build.name).size(18.0).font(BOLD),
-        badge(build.version_line()),
+        row![
+            pack_tile(build.loader),
+            text(&build.name).size(18.0).font(BOLD),
+            container(
+                text(build.version_line())
+                    .size(10.5)
+                    .font(MONO)
+                    .color(TEXT_SECONDARY),
+            )
+            .padding([3.0, 8.0])
+            .style(style::boxed(CARD, Color::TRANSPARENT, 5.0)),
+        ]
+        .spacing(11.0)
+        .align_y(Center),
         Space::new().width(Fill),
         play,
         icon_button(icons::FOLDER, 30.0, Message::OpenFolder(build.id)),
         icon_button(icons::SETTINGS, 30.0, Message::EditBuild(build.id)),
         icon_button(icons::HISTORY, 30.0, Message::BuildTab(Tab::Logs)),
     ]
-    .spacing(8.0)
+    .spacing(6.0)
     .align_y(Center);
 
     let tabs = row![
@@ -55,7 +67,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         tab(app, Tab::Runtime, "Среда и JVM", None),
         tab(app, Tab::Logs, "Логи", None),
     ]
-    .spacing(6.0);
+    .spacing(18.0);
 
     let mut top = column![header].spacing(10.0);
     if let Some(run) = &app.run
@@ -86,53 +98,78 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     }
     top = top.push(column![tabs, line()]);
 
-    let page = match app.tab {
-        Tab::Overview => overview(app, build),
-        Tab::Content => content::view(app, build),
-        Tab::Runtime => runtime(build),
-        Tab::Logs => logs(app, build),
+    let body: Element<'a, Message> = match app.tab {
+        // Обзор и логи занимают всю высоту и прокручиваются внутри.
+        Tab::Overview => container(overview::view(app, build))
+            .padding(padding(12.0))
+            .height(Fill)
+            .into(),
+        Tab::Logs => container(logs(app, build))
+            .padding(padding(12.0))
+            .height(Fill)
+            .into(),
+        Tab::Content => scrolled(content::view(app, build)),
+        Tab::Runtime => scrolled(runtime(build)),
     };
 
     column![
         container(top).padding(iced::Padding {
-            top: 14.0,
+            top: 12.0,
             right: PAD,
             bottom: 0.0,
             left: PAD,
         }),
-        scrollable(container(page).width(Fill).padding(iced::Padding {
-            top: 12.0,
-            right: PAD,
-            bottom: PAD,
-            left: PAD,
-        }))
-        .height(Fill),
+        body,
     ]
     .into()
+}
+
+fn padding(top: f32) -> iced::Padding {
+    iced::Padding {
+        top,
+        right: PAD,
+        bottom: 14.0,
+        left: PAD,
+    }
+}
+
+fn scrolled<'a>(page: Element<'a, Message>) -> Element<'a, Message> {
+    scrollable(container(page).width(Fill).padding(padding(12.0)))
+        .height(Fill)
+        .into()
 }
 
 fn tab<'a>(
     app: &'a Tessera,
     value: Tab,
-    label: &'a str,
+    label: &'static str,
     count: Option<usize>,
 ) -> Element<'a, Message> {
     let active = app.tab == value;
-    let color = if active { TEXT } else { TEXT_SECONDARY };
+    let key = Anim::MainTab(label);
+    let color = if active {
+        TEXT
+    } else {
+        mix(TEXT_SECONDARY, TEXT, app.anims.value(&key))
+    };
     let mut content = row![text(label).size(12.0).font(MEDIUM).color(color)]
-        .spacing(7.0)
+        .spacing(6.0)
         .align_y(Center);
     if let Some(count) = count {
         content = content.push(badge(count.to_string()));
     }
-    let underline = if active { TEXT } else { Color::TRANSPARENT };
+    let underline = if active { PRIMARY } else { Color::TRANSPARENT };
+    let button = button(content)
+        .height(29.0)
+        .padding([6.0, 2.0])
+        .style(move |_, _| button::Style {
+            text_color: color,
+            ..Default::default()
+        })
+        .on_press(Message::BuildTab(value));
 
     column![
-        button(content)
-            .height(31.0)
-            .padding([7.0, 9.0])
-            .style(style::ghost(color))
-            .on_press(Message::BuildTab(value)),
+        hover(key, button),
         container(Space::new())
             .width(Fill)
             .height(2.0)
@@ -142,97 +179,120 @@ fn tab<'a>(
     .into()
 }
 
-fn ago(time: Option<u64>) -> String {
-    let Some(time) = time else {
-        return "ещё не запускалась".into();
-    };
-    match now().saturating_sub(time) {
-        0..60 => "только что".into(),
-        s @ 60..3600 => format!("{} мин назад", s / 60),
-        s @ 3600..86400 => format!("{} ч назад", s / 3600),
-        s => format!("{} дн. назад", s / 86400),
+fn env_card<'a>(
+    title: &'a str,
+    kicker: &'a str,
+    value: String,
+    note: String,
+    action: Option<(&'a str, Message)>,
+) -> Element<'a, Message> {
+    let mut content = column![
+        overview::title(title, kicker),
+        text(value).size(14.0).font(BOLD),
+        text(note).size(10.5).font(MONO).color(TEXT_SECONDARY),
+    ]
+    .spacing(10.0);
+    if let Some((label, message)) = action {
+        content = content.push(
+            button(text(label).size(11.5).font(MEDIUM))
+                .padding([7.0, 11.0])
+                .style(style::filled(CARD, TEXT))
+                .on_press(message),
+        );
     }
-}
-
-fn card<'a>(rows: Vec<(&'a str, String)>) -> Element<'a, Message> {
-    let mut list = column![].spacing(12.0);
-    for (label, value) in rows {
-        list = list.push(row![
-            text(label).size(12.0).color(TEXT_MUTED).width(180.0),
-            text(value).size(12.0).font(MONO),
-        ]);
-    }
-    container(list)
+    container(content)
         .width(Fill)
-        .padding(18.0)
+        .height(132.0)
+        .padding(14.0)
         .style(style::boxed(CARD, Color::TRANSPARENT, 10.0))
         .into()
 }
 
-fn overview<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
-    let enabled = build.mods.iter().filter(|m| m.enabled).count();
-    let state = if app.is_running(build.id) {
-        "выполняется"
-    } else {
-        "не запущена"
-    };
-    card(vec![
-        ("Minecraft", build.mc.clone()),
-        ("Загрузчик", build.version_line()),
-        ("Группа", build.group.clone()),
-        (
-            "Моды",
-            format!("{enabled} включено из {}", build.mods.len()),
-        ),
-        ("Последний запуск", ago(build.last_launch)),
-        ("Состояние", state.into()),
-    ])
-}
-
 fn runtime<'a>(build: &'a Build) -> Element<'a, Message> {
+    let flags: Vec<String> = build
+        .gc
+        .jvm_flags()
+        .iter()
+        .map(|f| format!("-XX:{f}"))
+        .collect();
+    let edit = |label| Some((label, Message::EditBuild(build.id)));
     column![
-        card(vec![
-            ("Java", format!("Temurin {}", java_major(&build.mc))),
-            ("Сборщик мусора", build.gc.label().into()),
-            ("Память (Xmx)", format!("{} GB", build.memory_gb)),
-        ]),
-        text("Java нужной версии скачивается автоматически при первом запуске.")
-            .size(11.5)
-            .color(TEXT_MUTED),
-        button(text("Изменить").size(11.5).font(SEMIBOLD))
-            .padding([8.0, 14.0])
-            .style(style::filled(CARD, TEXT))
-            .on_press(Message::EditBuild(build.id)),
+        row![
+            env_card(
+                "Java Runtime",
+                "AUTO",
+                format!("Java {} ({})", java_major(&build.mc), build.gc.label()),
+                "Temurin, скачивается лаунчером при первом запуске".into(),
+                edit("Изменить Java"),
+            ),
+            env_card(
+                "Выделенная память",
+                "XMX",
+                format!("{} GB Xmx / 512 MB Xms", build.memory_gb),
+                "Меняется в настройках сборки".into(),
+                edit("Настроить память"),
+            ),
+        ]
+        .spacing(12.0),
+        row![
+            env_card(
+                "Аргументы JVM",
+                "FLAGS",
+                flags.join(" "),
+                "Пресет: Стандарт".into(),
+                None,
+            ),
+            env_card(
+                "Окно игры",
+                "DISPLAY",
+                "По настройкам Minecraft".into(),
+                "Лаунчер не меняет размер и режим окна".into(),
+                None,
+            ),
+        ]
+        .spacing(12.0),
     ]
     .spacing(12.0)
     .into()
 }
 
 fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
-    let Some(lines) = app.logs.get(&build.id).filter(|l| !l.is_empty()) else {
-        return empty(
-            "Пока пусто",
-            "Запустите игру, и здесь появится её вывод.",
-            None,
-        );
-    };
+    let mut list = column![].spacing(5.0);
     let mut all = String::new();
-    let mut list = column![].spacing(3.0);
-    for entry in lines {
+    for entry in app.logs.get(&build.id).into_iter().flatten() {
         all.push_str(entry);
         all.push('\n');
-        list = list.push(text(entry).size(11.0).font(MONO).color(TEXT_SECONDARY));
+        let color = if entry.starts_with("[Tessera] Игра запущена") {
+            PRIMARY
+        } else {
+            TEXT_SECONDARY
+        };
+        list = list.push(text(entry).size(10.5).font(MONO).color(color));
     }
-    column![
-        button(labelled(icons::COPY, "Скопировать лог", TEXT))
-            .padding([7.0, 12.0])
-            .style(style::filled(CARD, TEXT))
-            .on_press(Message::Copy(all)),
-        container(list)
-            .width(Fill)
-            .padding(14.0)
-            .style(style::boxed(CARD, Color::TRANSPARENT, 10.0)),
-    ]
-    .spacing(10.0)
-    .into()
+    let empty = all.is_empty();
+    if empty {
+        list = list.push(
+            text("Запустите игру, и здесь появится её вывод.")
+                .size(10.5)
+                .font(MONO)
+                .color(TEXT_MUTED),
+        );
+    }
+
+    let mut content =
+        column![scrollable(list).width(Fill).height(Fill).anchor_bottom()].spacing(8.0);
+    if !empty {
+        content = content.push(
+            button(labelled(icons::COPY, "Скопировать лог", TEXT))
+                .padding([6.0, 10.0])
+                .style(style::filled(CARD, TEXT))
+                .on_press(Message::Copy(all)),
+        );
+    }
+    container(content)
+        .width(Fill)
+        .height(Fill)
+        .padding(14.0)
+        .style(style::boxed(INSET, LINE, 10.0))
+        .into()
 }
