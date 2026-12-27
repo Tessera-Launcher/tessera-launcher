@@ -8,12 +8,13 @@ use iced::{Element, Subscription, Task, Theme, window};
 use lighty_launcher::auth::UserProfile;
 use lighty_launcher::prelude::AppState;
 
+use crate::anim::{Anim, Animations};
 use crate::backend::account::{self, AuthStep};
 use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::{self, files, storage};
 use crate::message::{Field, Message, Page, Section, Tab};
-use crate::model::{Build, Gc, InstalledMod, Library, Loader, Server, java_major};
+use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
 use crate::ui;
 
 pub const ALL_SOURCES: &str = "Источник: Все";
@@ -122,9 +123,9 @@ pub struct Tessera {
     pub library_search: String,
 
     pub servers_open: bool,
-    pub hovered_server: Option<String>,
     /// Доступность серверов по последней проверке.
-    pub online: HashMap<String, bool>,
+    pub online: HashMap<String, Option<u32>>,
+    pub anims: Animations,
 
     /// Уведомления, новые в конце.
     pub notifications: Vec<String>,
@@ -146,6 +147,24 @@ pub struct Tessera {
     window: Option<window::Id>,
 }
 
+static OFFSET: std::sync::OnceLock<time::UtcOffset> = std::sync::OnceLock::new();
+
+pub fn set_offset(offset: time::UtcOffset) {
+    let _ = OFFSET.set(offset);
+}
+
+/// Местное время «ЧЧ:ММ».
+pub fn clock(time: u64) -> String {
+    let offset = OFFSET.get().copied().unwrap_or(time::UtcOffset::UTC);
+    time::OffsetDateTime::from_unix_timestamp(time as i64).map_or_else(
+        |_| String::new(),
+        |moment| {
+            let local = moment.to_offset(offset);
+            format!("{:02}:{:02}", local.hour(), local.minute())
+        },
+    )
+}
+
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -156,7 +175,7 @@ impl Tessera {
     pub fn new() -> (Self, Task<Message>) {
         let (library, warning) = storage::load();
         let current = library.builds.iter().find(|b| b.tab).map(|b| b.id);
-        let client_id = account::resolve_client_id(&library.client_id);
+        let client_id = account::resolve_client_id();
 
         let mut app = Self {
             page: if current.is_some() {
@@ -166,7 +185,7 @@ impl Tessera {
             },
             library,
             current,
-            tab: Tab::Content,
+            tab: Tab::Overview,
             section: Section::Installed,
             search: String::new(),
             source: ALL_SOURCES,
@@ -179,8 +198,8 @@ impl Tessera {
             group: None,
             library_search: String::new(),
             servers_open: false,
-            hovered_server: None,
             online: HashMap::new(),
+            anims: Animations::default(),
             notifications: Vec::new(),
             unread: 0,
             notifications_open: false,
@@ -201,6 +220,7 @@ impl Tessera {
         let mut tasks = vec![
             window::latest().map(Message::WindowReady),
             app.check_updates(),
+            app.ping_servers(),
         ];
         tasks.push(Task::run(account::restore(client_id), |step| {
             Message::Auth(0, step)
@@ -229,7 +249,12 @@ impl Tessera {
         } else {
             Subscription::none()
         };
-        Subscription::batch([escape, tick])
+        let frames = if self.anims.is_running() {
+            window::frames().map(|_| Message::Frame)
+        } else {
+            Subscription::none()
+        };
+        Subscription::batch([escape, tick, frames])
     }
 
     pub fn build(&self, id: u64) -> Option<&Build> {
@@ -245,7 +270,7 @@ impl Tessera {
     }
 
     pub fn client_id(&self) -> String {
-        account::resolve_client_id(&self.library.client_id)
+        account::resolve_client_id()
     }
 
     pub fn is_running(&self, build: u64) -> bool {
@@ -269,6 +294,25 @@ impl Tessera {
         if let Err(error) = storage::save(&self.library) {
             self.notify(format!("Не удалось сохранить настройки: {error}"));
         }
+    }
+
+    /// Запись в «Недавних действиях».
+    fn record(&mut self, text: &str, subject: impl Into<String>, warn: bool) {
+        let subject = subject.into();
+        let list = &mut self.library.activity;
+        // Повторная проверка обновлений не должна забивать список.
+        if warn && list.iter().any(|a| a.warn && a.subject == subject) {
+            return;
+        }
+        list.push(Activity {
+            time: now(),
+            text: text.into(),
+            subject,
+            warn,
+        });
+        let extra = list.len().saturating_sub(8);
+        list.drain(..extra);
+        self.save();
     }
 
     fn log(&mut self, build: u64, line: impl Into<String>) {
@@ -486,6 +530,9 @@ impl Tessera {
                     target.last_launch = Some(now());
                 }
                 self.save();
+                if let Some(name) = self.build(build).map(|b| b.name.clone()) {
+                    self.record("Запуск сборки", name, false);
+                }
             }
             GameEvent::Line(line) => self.log(build, line),
             GameEvent::Exited(code) => {
@@ -650,7 +697,47 @@ impl Tessera {
         }
     }
 
+    /// Обрабатывает событие и запускает переходы для того, что изменилось.
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let view = (self.page, self.current, self.tab, self.section);
+        let had_modal = self.modal.is_some();
+        let had_drawer = self.servers_open;
+        let toast = self.toast.as_ref().map(|t| t.0.clone());
+        let toggled = match &message {
+            Message::ToggleMod(slug) => self.current.and_then(|id| {
+                let item = self.build(id)?.mods.iter().find(|m| &m.slug == slug)?;
+                Some((id, slug.clone(), item.enabled))
+            }),
+            _ => None,
+        };
+
+        let task = self.handle(message);
+
+        if view != (self.page, self.current, self.tab, self.section) {
+            self.anims.appear(Anim::Page);
+        }
+        if !had_modal && self.modal.is_some() {
+            self.anims.appear(Anim::Modal);
+        }
+        if had_drawer != self.servers_open {
+            self.anims.set(Anim::Drawer, self.servers_open);
+        }
+        if self.toast.is_some() && toast != self.toast.as_ref().map(|t| t.0.clone()) {
+            self.anims.appear(Anim::Toast);
+        }
+        if let Some((id, slug, before)) = toggled {
+            let after = self
+                .build(id)
+                .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
+                .map(|m| m.enabled);
+            if after == Some(!before) {
+                self.anims.set(Anim::Switch(id, slug), !before);
+            }
+        }
+        task
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::WindowReady(id) => self.window = id,
             Message::DragWindow => {
@@ -697,6 +784,33 @@ impl Tessera {
                 }
             }
             Message::OpenTab(id) => return self.open_tab(id),
+            Message::ShowBuild(id) => {
+                self.tab = Tab::Overview;
+                return self.open_tab(id);
+            }
+            Message::Hover(key, on) => self.anims.set(key, on),
+            // Кадр нужен только для перерисовки.
+            Message::Frame => {}
+            Message::UpdateAll => {
+                let Some(id) = self.current else {
+                    return Task::none();
+                };
+                if self.is_running(id) {
+                    self.notify("Нельзя менять моды, пока игра запущена");
+                    return Task::none();
+                }
+                let slugs: Vec<String> = self
+                    .updates
+                    .keys()
+                    .filter(|(build, slug)| {
+                        *build == id && !self.installing.contains(&(id, slug.clone()))
+                    })
+                    .map(|(_, slug)| slug.clone())
+                    .collect();
+                if !slugs.is_empty() {
+                    return self.install(id, slugs);
+                }
+            }
             Message::CloseTab(id) => {
                 if let Some(build) = self.build_mut(id) {
                     build.tab = false;
@@ -803,7 +917,14 @@ impl Tessera {
                     .is_some_and(|r| r.request.build == build && r.stage == "Загрузка модов");
                 match result {
                     Ok(mods) => {
+                        let added: Vec<String> = mods
+                            .iter()
+                            .map(|m| format!("{} {}", m.name, m.version))
+                            .collect();
                         self.merge(build, mods);
+                        for item in added {
+                            self.record("Установлен", item, false);
+                        }
                         if launching {
                             return self.start_game();
                         }
@@ -818,6 +939,13 @@ impl Tessera {
             }
             Message::UpdatesFound(build, found) => {
                 for (slug, version) in found {
+                    let name = self
+                        .build(build)
+                        .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
+                        .map(|m| m.name.clone());
+                    if let Some(name) = name {
+                        self.record("Доступно обновление", name, true);
+                    }
                     self.updates.insert((build, slug), version);
                 }
             }
@@ -866,10 +994,17 @@ impl Tessera {
                     self.notify(format!("Не удалось удалить {file}: {error}"));
                     return Task::none();
                 }
+                let name = self
+                    .build(id)
+                    .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
+                    .map(|m| m.name.clone());
                 if let Some(build) = self.build_mut(id) {
                     build.mods.retain(|m| m.slug != slug);
                 }
                 self.save();
+                if let Some(name) = name {
+                    self.record("Удалён", name, false);
+                }
             }
 
             Message::Group(group) => self.group = group,
@@ -987,7 +1122,6 @@ impl Tessera {
                     return self.ping_servers();
                 }
             }
-            Message::HoverServer(address) => self.hovered_server = address,
             Message::RemoveServer(address) => {
                 self.library.servers.retain(|s| s.address != address);
                 self.save();
@@ -1066,10 +1200,6 @@ impl Tessera {
                 if url.starts_with("https://") {
                     self.open_target(&url);
                 }
-            }
-            Message::ClientId(value) => {
-                self.library.client_id = value.trim().to_string();
-                self.save();
             }
             Message::OpenFolder(id) => {
                 let dir = files::instance_dir(id);
