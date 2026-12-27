@@ -1,53 +1,115 @@
-use crate::data::{Section, Source, SubTab};
+use iced::window;
 
-/// Все события интерфейса.
+use crate::backend::account::AuthStep;
+use crate::backend::game::GameEvent;
+use crate::backend::modrinth::Hit;
+use crate::model::{Gc, InstalledMod, Loader};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Build,
+    Library,
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Overview,
+    Content,
+    Runtime,
+    Logs,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Installed,
+    Catalog,
+}
+
+#[derive(Debug, Clone)]
+pub enum Field {
+    Name(String),
+    Loader(Loader),
+    LoaderVersion(String),
+    Minecraft(String),
+    Group(String),
+    Gc(Gc),
+    Memory(u8),
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
-    // Вкладки сборок
-    SelectProfile(usize),
-    CloseProfile(usize),
-    TogglePin(usize),
-    NewProfile,
-    ToggleAllProfiles,
-
-    // Серверы
-    TogglePinnedServers,
-    ToggleRecentServers,
-    JoinServer(&'static str),
-
-    // Запуск
-    PlayPressed,
-    CancelLaunch,
+    // Окно
+    WindowReady(Option<window::Id>),
+    DragWindow,
+    ResizeWindow(window::Direction),
+    Minimize,
+    ToggleMaximize,
+    Close,
+    Escape,
     Tick,
 
-    // Разделы и фильтры
-    SubTab(SubTab),
+    // Навигация
+    Open(Page),
+    OpenTab(u64),
+    CloseTab(u64),
+    BuildTab(Tab),
+    ToggleServers,
+    ToggleNotifications,
+
+    // Контент сборки
     Section(Section),
     Search(String),
-    Source(Option<Source>),
+    Source(&'static str),
     Category(&'static str),
     Sort(&'static str),
-    Refresh,
+    RunSearch(u64),
+    SearchDone(u64, Result<Vec<Hit>, String>),
+    Install(String),
+    Installed(u64, Vec<String>, Result<Vec<InstalledMod>, String>),
+    UpdatesFound(u64, Vec<(String, String)>),
+    ToggleMod(String),
+    DeleteMod(String),
 
-    // Моды
-    Install(&'static str),
-    Uninstall(&'static str),
-    Update(&'static str),
-    UpdateAll,
-    ToggleMod(&'static str),
-    ToggleDetails(&'static str),
-    ToggleMore(&'static str),
+    // Все сборки
+    Group(Option<String>),
+    LibrarySearch(String),
+    NewGroup,
+    GroupName(String),
+    SaveGroup,
 
-    // Настройки сборки
-    OpenSettings,
-    CloseSettings,
-    SaveSettings,
-    DraftName(String),
-    DraftVersion(String),
-    DraftMemory(f32),
-    DraftJava(&'static str),
+    // Окно настроек сборки
+    NewBuild,
+    EditBuild(u64),
+    Form(Field),
+    SaveBuild,
+    DeleteBuild,
+    CloseModal,
 
-    // Кнопки, для которых пока нет настоящей логики
-    Notice(&'static str),
-    CloseMenus,
+    // Серверы
+    NewServer,
+    ServerAddress(String),
+    ServerBuild(String),
+    SaveServer,
+    HoverServer(Option<String>),
+    Pinged(String, bool),
+    RemoveServer(String),
+
+    // Игра
+    Play(u64),
+    Join(String),
+    Stop,
+    Stopped(Result<(), String>),
+    Game(u64, GameEvent),
+
+    // Аккаунт и настройки лаунчера
+    Account,
+    SignIn,
+    SignOut,
+    Auth(u64, AuthStep),
+    Copy(String),
+    Browse(String),
+    ClientId(String),
+    OpenFolder(u64),
+    OpenDataFolder,
 }

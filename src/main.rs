@@ -1,25 +1,32 @@
 mod app;
-mod data;
+mod backend;
 mod message;
+mod model;
 mod theme;
 mod ui;
 
 use iced::{Size, application, window};
+use lighty_launcher::prelude::AppState;
 
-fn main() -> iced::Result {
+fn main() -> anyhow::Result<()> {
+    AppState::init("Tessera")?;
+
     application(app::Tessera::new, app::Tessera::update, app::Tessera::view)
         .title("Tessera")
         .theme(app::Tessera::theme)
         .subscription(app::Tessera::subscription)
         .window(window::Settings {
-            size: Size::new(1366.0, 768.0),
-            min_size: Some(Size::new(1280.0, 640.0)),
+            size: Size::new(1366.0, 650.0),
+            min_size: Some(Size::new(1100.0, 600.0)),
+            // Своя шапка окна, как в макете.
+            decorations: false,
             ..Default::default()
         })
         .font(include_bytes!("../assets/fonts/Inter-Regular.otf").as_slice())
         .font(include_bytes!("../assets/fonts/Inter-Medium.otf").as_slice())
         .font(include_bytes!("../assets/fonts/Inter-SemiBold.otf").as_slice())
         .font(include_bytes!("../assets/fonts/Inter-Bold.otf").as_slice())
-        .default_font(theme::typography::REGULAR)
-        .run()
+        .default_font(theme::REGULAR)
+        .run()?;
+    Ok(())
 }

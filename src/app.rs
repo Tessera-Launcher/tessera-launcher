@@ -1,361 +1,1087 @@
-use std::time::Duration;
+//! Состояние приложения и реакция на события.
 
-use iced::{Element, Subscription, Theme};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::data::{self, Installed, Loader, Profile, Section, Source, SubTab};
-use crate::message::Message;
-use crate::ui::pages::home;
+use iced::keyboard::{self, Key, key::Named};
+use iced::{Element, Subscription, Task, Theme, window};
+use lighty_launcher::auth::UserProfile;
+use lighty_launcher::prelude::AppState;
 
-/// Этап (пока имитированного) запуска игры.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Launch {
-    Idle,
-    /// Идёт подготовка: прогресс от 0 до 100.
-    Starting {
-        profile: usize,
-        progress: f32,
-    },
-    Running {
-        profile: usize,
-    },
+use crate::backend::account::{self, AuthStep};
+use crate::backend::game::{self, GameEvent};
+use crate::backend::modrinth::{self, Hit};
+use crate::backend::{self, files, storage};
+use crate::message::{Field, Message, Page, Section, Tab};
+use crate::model::{Build, Gc, InstalledMod, Library, Loader, Server, java_major};
+use crate::ui;
+
+pub const ALL_SOURCES: &str = "Источник: Все";
+pub const SOURCES: [&str; 3] = [ALL_SOURCES, "Modrinth", "CurseForge"];
+
+pub const CATEGORIES: [(&str, Option<&str>); 7] = [
+    ("Все категории", None),
+    ("Оптимизация", Some("optimization")),
+    ("Технологии", Some("technology")),
+    ("Утилиты", Some("utility")),
+    ("Библиотеки", Some("library")),
+    ("Приключения", Some("adventure")),
+    ("Декорации", Some("decoration")),
+];
+
+pub const SORTS: [(&str, &str); 3] = [
+    ("По популярности", "downloads"),
+    ("По дате обновления", "updated"),
+    ("По названию", "relevance"),
+];
+
+const LOG_LIMIT: usize = 500;
+
+/// Форма окна «Настройки сборки».
+#[derive(Debug, Clone)]
+pub struct Form {
+    /// `None` — создаётся новая сборка.
+    pub id: Option<u64>,
+    pub name: String,
+    pub loader: Loader,
+    pub loader_version: String,
+    pub mc: String,
+    pub group: String,
+    pub gc: Gc,
+    pub memory: u8,
+    pub confirm_delete: bool,
 }
 
-pub struct SettingsDraft {
-    pub name: String,
-    pub loader_version: String,
-    pub memory: f32,
-    pub java: &'static str,
+impl Form {
+    pub fn error(&self) -> Option<&'static str> {
+        // Эти значения попадают в адреса запросов и имена файлов.
+        let plain = |v: &str| {
+            !v.is_empty()
+                && v.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-+_".contains(c))
+        };
+        if self.name.trim().is_empty() {
+            Some("Введите название")
+        } else if !plain(&self.mc) {
+            Some("Укажите версию Minecraft")
+        } else if self.loader != Loader::Vanilla && !plain(&self.loader_version) {
+            Some("Укажите версию загрузчика")
+        } else {
+            None
+        }
+    }
+}
+
+pub enum Modal {
+    Build(Form),
+    Group(String),
+    Server { address: String, build: u64 },
+    Login,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Auth {
+    Idle,
+    Connecting,
+    Code { code: String, url: String },
+    Error(String),
+}
+
+/// Идущий запуск или работающая игра.
+pub struct Run {
+    pub request: game::Request,
+    pub pid: Option<u32>,
+    pub stage: &'static str,
+    pub progress: Option<f32>,
+}
+
+#[derive(Default)]
+pub struct Catalog {
+    pub hits: Vec<Hit>,
+    pub loading: bool,
+    pub error: Option<String>,
 }
 
 pub struct Tessera {
-    pub profiles: Vec<Profile>,
-    /// id открытой сборки; `None`, если все вкладки закрыты.
-    pub active: Option<usize>,
+    pub library: Library,
+    pub page: Page,
+    pub current: Option<u64>,
+    pub tab: Tab,
 
-    pub sub_tab: SubTab,
     pub section: Section,
     pub search: String,
-    pub source: Option<Source>,
+    pub source: &'static str,
     pub category: &'static str,
     pub sort: &'static str,
+    pub catalog: Catalog,
+    search_generation: u64,
+    pub installing: HashSet<(u64, String)>,
+    pub updates: HashMap<(u64, String), String>,
 
-    pub pinned_servers_open: bool,
-    pub recent_servers_open: bool,
-    pub all_profiles_open: bool,
+    pub group: Option<String>,
+    pub library_search: String,
 
-    pub details: Option<&'static str>,
-    pub more: Option<&'static str>,
-    pub settings: Option<SettingsDraft>,
+    pub servers_open: bool,
+    pub hovered_server: Option<String>,
+    /// Доступность серверов по последней проверке.
+    pub online: HashMap<String, bool>,
 
-    pub launch: Launch,
-    pub logs: Vec<(usize, String)>,
-    /// Всплывающее сообщение и сколько тиков его ещё показывать.
-    pub notice: Option<(String, u32)>,
+    /// Уведомления, новые в конце.
+    pub notifications: Vec<String>,
+    pub unread: usize,
+    pub notifications_open: bool,
+    /// Всплывающая подсказка и сколько тиков её показывать.
+    pub toast: Option<(String, u32)>,
+
+    pub modal: Option<Modal>,
+    pub account: Option<Box<UserProfile>>,
+    pub auth: Auth,
+    auth_generation: u64,
+    /// Что запустить сразу после входа.
+    after_login: Option<(u64, Option<String>)>,
+
+    pub run: Option<Run>,
+    pub logs: HashMap<u64, VecDeque<String>>,
+
+    window: Option<window::Id>,
+}
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 impl Tessera {
-    pub fn new() -> Self {
-        Self {
-            profiles: data::profiles(),
-            active: Some(0),
-            sub_tab: SubTab::Mods,
+    pub fn new() -> (Self, Task<Message>) {
+        let (library, warning) = storage::load();
+        let current = library.builds.iter().find(|b| b.tab).map(|b| b.id);
+        let client_id = account::resolve_client_id(&library.client_id);
+
+        let mut app = Self {
+            page: if current.is_some() {
+                Page::Build
+            } else {
+                Page::Library
+            },
+            library,
+            current,
+            tab: Tab::Content,
             section: Section::Installed,
             search: String::new(),
-            source: None,
-            category: data::ALL_CATEGORIES,
-            sort: data::SORT_POPULAR,
-            pinned_servers_open: true,
-            recent_servers_open: true,
-            all_profiles_open: false,
-            details: None,
-            more: None,
-            settings: None,
-            launch: Launch::Idle,
-            logs: Vec::new(),
-            notice: None,
+            source: ALL_SOURCES,
+            category: CATEGORIES[0].0,
+            sort: SORTS[0].0,
+            catalog: Catalog::default(),
+            search_generation: 0,
+            installing: HashSet::new(),
+            updates: HashMap::new(),
+            group: None,
+            library_search: String::new(),
+            servers_open: false,
+            hovered_server: None,
+            online: HashMap::new(),
+            notifications: Vec::new(),
+            unread: 0,
+            notifications_open: false,
+            toast: None,
+            modal: None,
+            account: None,
+            auth: Auth::Idle,
+            auth_generation: 0,
+            after_login: None,
+            run: None,
+            logs: HashMap::new(),
+            window: None,
+        };
+        if let Some(warning) = warning {
+            app.notify(warning);
         }
+
+        let mut tasks = vec![
+            window::latest().map(Message::WindowReady),
+            app.check_updates(),
+        ];
+        tasks.push(Task::run(account::restore(client_id), |step| {
+            Message::Auth(0, step)
+        }));
+        (app, Task::batch(tasks))
     }
 
     pub fn theme(&self) -> Theme {
         Theme::Dark
     }
 
+    pub fn view(&self) -> Element<'_, Message> {
+        ui::view(self)
+    }
+
     pub fn subscription(&self) -> Subscription<Message> {
-        if matches!(self.launch, Launch::Starting { .. }) || self.notice.is_some() {
+        let escape = keyboard::listen().filter_map(|event| match event {
+            keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Escape),
+                ..
+            } => Some(Message::Escape),
+            _ => None,
+        });
+        let tick = if self.toast.is_some() {
             iced::time::every(Duration::from_millis(100)).map(|_| Message::Tick)
         } else {
             Subscription::none()
-        }
+        };
+        Subscription::batch([escape, tick])
     }
 
-    pub fn view(&self) -> Element<'_, Message> {
-        home::view(self)
+    pub fn build(&self, id: u64) -> Option<&Build> {
+        self.library.builds.iter().find(|b| b.id == id)
     }
 
-    pub fn profile(&self) -> Option<&Profile> {
-        self.profiles.iter().find(|p| Some(p.id) == self.active)
+    pub fn active(&self) -> Option<&Build> {
+        self.current.and_then(|id| self.build(id))
     }
 
-    fn profile_mut(&mut self) -> Option<&mut Profile> {
-        let active = self.active;
-        self.profiles.iter_mut().find(|p| Some(p.id) == active)
+    fn build_mut(&mut self, id: u64) -> Option<&mut Build> {
+        self.library.builds.iter_mut().find(|b| b.id == id)
+    }
+
+    pub fn client_id(&self) -> String {
+        account::resolve_client_id(&self.library.client_id)
+    }
+
+    pub fn is_running(&self, build: u64) -> bool {
+        self.run.as_ref().is_some_and(|r| r.request.build == build)
+    }
+
+    pub fn is_installing(&self, build: u64) -> bool {
+        self.installing.iter().any(|(id, _)| *id == build)
     }
 
     fn notify(&mut self, text: impl Into<String>) {
-        self.notice = Some((text.into(), 30));
+        let text = text.into();
+        self.toast = Some((text.clone(), 40));
+        self.notifications.push(text);
+        if !self.notifications_open {
+            self.unread += 1;
+        }
     }
 
-    fn open_profile(&mut self, id: usize) {
-        if let Some(profile) = self.profiles.iter_mut().find(|p| p.id == id) {
-            profile.open = true;
+    fn save(&mut self) {
+        if let Err(error) = storage::save(&self.library) {
+            self.notify(format!("Не удалось сохранить настройки: {error}"));
         }
-        if self.active != Some(id) {
-            self.active = Some(id);
-            self.search.clear();
-            self.source = None;
-            self.category = data::ALL_CATEGORIES;
-            self.details = None;
-            self.more = None;
-            self.section = match self.profile() {
-                Some(p) if p.installed.is_empty() => Section::Catalog,
-                _ => Section::Installed,
+    }
+
+    fn log(&mut self, build: u64, line: impl Into<String>) {
+        let lines = self.logs.entry(build).or_default();
+        lines.push_back(line.into());
+        while lines.len() > LOG_LIMIT {
+            lines.pop_front();
+        }
+    }
+
+    fn open_tab(&mut self, id: u64) -> Task<Message> {
+        let Some(build) = self.build_mut(id) else {
+            return Task::none();
+        };
+        build.tab = true;
+        self.page = Page::Build;
+        if self.current == Some(id) {
+            return Task::none();
+        }
+        self.current = Some(id);
+        self.section = Section::Installed;
+        self.search.clear();
+        self.category = CATEGORIES[0].0;
+        self.catalog = Catalog::default();
+        self.save();
+        self.check_updates()
+    }
+
+    fn check_updates(&self) -> Task<Message> {
+        let Some(build) = self.active() else {
+            return Task::none();
+        };
+        let installed: Vec<(String, String)> = build
+            .mods
+            .iter()
+            .filter(|m| m.file.is_some())
+            .map(|m| (m.slug.clone(), m.version.clone()))
+            .collect();
+        if installed.is_empty() {
+            return Task::none();
+        }
+        let id = build.id;
+        Task::perform(
+            modrinth::updates(installed, build.loader, build.mc.clone()),
+            move |found| Message::UpdatesFound(id, found),
+        )
+    }
+
+    fn ping_servers(&self) -> Task<Message> {
+        Task::batch(self.library.servers.iter().map(|server| {
+            let address = server.address.clone();
+            Task::perform(backend::reachable(address.clone()), move |online| {
+                Message::Pinged(address.clone(), online)
+            })
+        }))
+    }
+
+    /// Запрашивает каталог заново, при наборе текста — с паузой.
+    fn refresh_catalog(&mut self, delay: bool) -> Task<Message> {
+        if self.section != Section::Catalog {
+            return Task::none();
+        }
+        self.search_generation += 1;
+        self.catalog.loading = true;
+        self.catalog.error = None;
+        let generation = self.search_generation;
+        let pause = Duration::from_millis(if delay { 400 } else { 0 });
+        Task::perform(tokio::time::sleep(pause), move |()| {
+            Message::RunSearch(generation)
+        })
+    }
+
+    fn install(&mut self, build: u64, wanted: Vec<String>) -> Task<Message> {
+        let Some(found) = self.build(build) else {
+            return Task::none();
+        };
+        let present = found
+            .mods
+            .iter()
+            .filter(|m| m.file.is_some())
+            .map(|m| m.slug.clone())
+            .collect();
+        let (loader, mc) = (found.loader, found.mc.clone());
+        for slug in &wanted {
+            self.installing.insert((build, slug.clone()));
+        }
+        let requested = wanted.clone();
+        Task::perform(
+            modrinth::install(wanted, present, loader, mc, files::mods_dir(build)),
+            move |result| Message::Installed(build, requested.clone(), result),
+        )
+    }
+
+    /// Записывает скачанные моды в сборку, убирая старые jar после обновления.
+    fn merge(&mut self, build: u64, downloaded: Vec<InstalledMod>) {
+        let dir = files::mods_dir(build);
+        let authors: HashMap<String, String> = self
+            .catalog
+            .hits
+            .iter()
+            .map(|h| (h.slug.clone(), h.author.clone()))
+            .collect();
+        let mut errors = Vec::new();
+        for mut item in downloaded {
+            if let Some(author) = authors.get(&item.slug) {
+                item.author.clone_from(author);
+            }
+            self.updates.remove(&(build, item.slug.clone()));
+            let Some(target) = self.build_mut(build) else {
+                return;
             };
-        }
-        self.all_profiles_open = false;
-    }
-
-    fn start_game(&mut self, server: Option<&str>) {
-        if self.launch != Launch::Idle {
-            self.notify("Игра уже запускается или запущена");
-            return;
-        }
-        let Some(profile) = self.profile() else {
-            return;
-        };
-        let id = profile.id;
-        let line = match server {
-            Some(address) => format!("Запуск {} и подключение к {address}", profile.name),
-            None => format!("Запуск {} без подключения к серверу", profile.name),
-        };
-        self.logs.push((id, line));
-        self.launch = Launch::Starting {
-            profile: id,
-            progress: 0.0,
-        };
-    }
-
-    /// Ставит мод вместе с недостающими зависимостями.
-    fn install(&mut self, slug: &'static str) {
-        let Some(profile) = self.profile_mut() else {
-            return;
-        };
-        let Some(item) = data::find_mod(profile.loader, slug) else {
-            return;
-        };
-        for dependency in item.depends_on.iter().copied().chain([slug]) {
-            if profile.installed.iter().any(|i| i.slug == dependency) {
-                continue;
-            }
-            if let Some(found) = data::find_mod(profile.loader, dependency) {
-                profile.installed.push(Installed {
-                    slug: found.slug,
-                    version: found.version,
-                    enabled: true,
-                });
-            }
-        }
-    }
-
-    fn update_mods(&mut self, only: Option<&str>) {
-        let Some(profile) = self.profile_mut() else {
-            return;
-        };
-        let loader = profile.loader;
-        for installed in &mut profile.installed {
-            if only.is_some_and(|slug| slug != installed.slug) {
-                continue;
-            }
-            if let Some(version) = data::find_mod(loader, installed.slug).and_then(|m| m.update) {
-                installed.version = version;
-            }
-        }
-    }
-
-    pub fn update(&mut self, message: Message) {
-        match message {
-            Message::SelectProfile(id) => self.open_profile(id),
-            Message::CloseProfile(id) => {
-                if let Some(profile) = self.profiles.iter_mut().find(|p| p.id == id) {
-                    profile.open = false;
+            match target.mods.iter_mut().find(|m| m.slug == item.slug) {
+                Some(old) => {
+                    if let Some(file) = &old.file
+                        && Some(file) != item.file.as_ref()
+                        && let Err(error) = files::remove(&dir, file)
+                    {
+                        errors.push(format!("{file}: {error}"));
+                    }
+                    item.enabled = old.enabled;
+                    if item.author.is_empty() {
+                        item.author.clone_from(&old.author);
+                    }
+                    *old = item;
                 }
-                if self.active == Some(id) {
-                    self.active = None;
-                    if let Some(next) = self.profiles.iter().find(|p| p.open).map(|p| p.id) {
-                        self.open_profile(next);
+                None => target.mods.push(item.clone()),
+            }
+            // Выключенный мод должен остаться выключенным и на диске.
+            if let Some(saved) = target.mods.iter().find(|m| !m.enabled)
+                && let Some(file) = &saved.file
+            {
+                let _ = files::set_enabled(&dir, file, false);
+            }
+        }
+        for error in errors {
+            self.notify(error);
+        }
+        self.save();
+    }
+
+    fn play(&mut self, build: u64, server: Option<String>) -> Task<Message> {
+        if self.run.is_some() {
+            self.notify("Игра уже запускается или запущена");
+            return Task::none();
+        }
+        if self.account.is_none() {
+            self.after_login = Some((build, server));
+            self.modal = Some(Modal::Login);
+            return Task::none();
+        }
+        if self.is_installing(build) {
+            self.notify("Дождитесь окончания установки модов");
+            return Task::none();
+        }
+        let Some(found) = self.build(build) else {
+            return Task::none();
+        };
+        let request = game::Request::new(found, server, self.client_id());
+        let missing: Vec<String> = found
+            .mods
+            .iter()
+            .filter(|m| m.file.is_none() && m.enabled)
+            .map(|m| m.slug.clone())
+            .collect();
+        self.run = Some(Run {
+            request,
+            pid: None,
+            stage: "Подготовка",
+            progress: None,
+        });
+        if missing.is_empty() {
+            self.start_game()
+        } else {
+            if let Some(run) = &mut self.run {
+                run.stage = "Загрузка модов";
+            }
+            self.install(build, missing)
+        }
+    }
+
+    fn start_game(&mut self) -> Task<Message> {
+        let (Some(run), Some(profile)) = (&self.run, &self.account) else {
+            self.run = None;
+            return Task::none();
+        };
+        let id = run.request.build;
+        let request = run.request.clone();
+        let line = match &request.server {
+            Some(address) => format!("[Tessera] Запуск с подключением к {address}"),
+            None => "[Tessera] Запуск игры".to_string(),
+        };
+        let profile = (**profile).clone();
+        self.log(id, line);
+        Task::run(game::launch(request, profile), move |event| {
+            Message::Game(id, event)
+        })
+    }
+
+    fn game_event(&mut self, build: u64, event: GameEvent) {
+        match event {
+            GameEvent::Stage(stage, progress) => {
+                if let Some(run) = &mut self.run {
+                    run.stage = stage;
+                    run.progress = progress;
+                }
+            }
+            GameEvent::Started(pid) => {
+                if let Some(run) = &mut self.run {
+                    run.pid = Some(pid);
+                    run.stage = "Игра запущена";
+                    run.progress = None;
+                }
+                self.log(build, format!("[Tessera] Игра запущена, PID {pid}"));
+                if let Some(target) = self.build_mut(build) {
+                    target.last_launch = Some(now());
+                }
+                self.save();
+            }
+            GameEvent::Line(line) => self.log(build, line),
+            GameEvent::Exited(code) => {
+                self.run = None;
+                let code = code.map_or("неизвестен".into(), |c| c.to_string());
+                self.log(build, format!("[Tessera] Игра закрыта, код выхода: {code}"));
+            }
+            GameEvent::Failed(error) => {
+                self.run = None;
+                self.log(build, format!("[Tessera] Ошибка запуска: {error}"));
+                self.notify(format!("Не удалось запустить игру: {error}"));
+            }
+        }
+    }
+
+    fn save_build(&mut self) -> Task<Message> {
+        let Some(Modal::Build(form)) = &self.modal else {
+            return Task::none();
+        };
+        if form.error().is_some() {
+            return Task::none();
+        }
+        let mut form = form.clone();
+        form.name = form.name.trim().to_string();
+        if form.loader == Loader::Vanilla {
+            form.loader_version.clear();
+        }
+        self.modal = None;
+
+        match form.id {
+            None => {
+                let id = self.library.next_id();
+                self.library.builds.push(Build {
+                    id,
+                    name: form.name,
+                    group: form.group,
+                    loader: form.loader,
+                    loader_version: form.loader_version,
+                    mc: form.mc,
+                    memory_gb: form.memory,
+                    gc: form.gc,
+                    tab: true,
+                    last_launch: None,
+                    mods: Vec::new(),
+                });
+                self.save();
+                self.open_tab(id)
+            }
+            Some(id) => {
+                let locked = self.is_running(id) || self.is_installing(id);
+                let mut problems = Vec::new();
+                if let Some(build) = self.build_mut(id) {
+                    build.name = form.name;
+                    build.group = form.group;
+                    if !locked {
+                        let incompatible = build.loader != form.loader || build.mc != form.mc;
+                        build.loader = form.loader;
+                        build.loader_version = form.loader_version;
+                        build.mc = form.mc;
+                        build.memory_gb = form.memory;
+                        build.gc = form.gc;
+                        if incompatible {
+                            // Старые jar не подходят: подберём новые перед запуском.
+                            for item in &mut build.mods {
+                                if let Some(file) = &item.file {
+                                    match files::remove(&files::mods_dir(id), file) {
+                                        Ok(()) => {
+                                            item.file = None;
+                                            item.version.clear();
+                                        }
+                                        Err(error) => problems.push(format!("{file}: {error}")),
+                                    }
+                                } else {
+                                    item.version.clear();
+                                }
+                            }
+                        }
+                    }
+                }
+                if locked {
+                    self.notify("Пока сборка занята, изменены только название и группа");
+                }
+                for problem in problems {
+                    self.notify(problem);
+                }
+                self.updates.retain(|(build, _), _| *build != id);
+                self.catalog = Catalog::default();
+                self.save();
+                self.refresh_catalog(false)
+            }
+        }
+    }
+
+    fn delete_build(&mut self) {
+        let Some(Modal::Build(form)) = &mut self.modal else {
+            return;
+        };
+        let Some(id) = form.id else {
+            return;
+        };
+        // Первое нажатие только спрашивает подтверждение.
+        if !form.confirm_delete {
+            form.confirm_delete = true;
+            return;
+        }
+        if self.is_running(id) || self.is_installing(id) {
+            self.notify("Сначала дождитесь окончания игры или установки");
+            return;
+        }
+        let dir = files::instance_dir(id);
+        if dir.exists()
+            && let Err(error) = std::fs::remove_dir_all(&dir)
+        {
+            self.notify(format!("Не удалось удалить папку сборки: {error}"));
+            return;
+        }
+        self.modal = None;
+        self.library.builds.retain(|b| b.id != id);
+        self.logs.remove(&id);
+        let fallback = self.library.builds.first().map(|b| b.id);
+        match fallback {
+            Some(other) => {
+                for server in &mut self.library.servers {
+                    if server.build == id {
+                        server.build = other;
                     }
                 }
             }
-            Message::TogglePin(id) => {
-                if let Some(profile) = self.profiles.iter_mut().find(|p| p.id == id) {
-                    profile.pinned = !profile.pinned;
-                }
-            }
-            Message::NewProfile => {
-                let id = self.profiles.iter().map(|p| p.id + 1).max().unwrap_or(0);
-                self.profiles.push(Profile {
-                    id,
-                    name: "Сборка Fabric".into(),
-                    loader: Loader::Fabric,
-                    loader_version: "0.16.10".into(),
-                    mc: "1.21.4",
-                    pinned: false,
-                    open: true,
-                    last_launch: None,
-                    memory: 6.0,
-                    java: data::JAVAS[0],
-                    installed: Vec::new(),
-                });
-                self.open_profile(id);
-                self.update(Message::OpenSettings);
-            }
-            Message::ToggleAllProfiles => self.all_profiles_open = !self.all_profiles_open,
+            None => self.library.servers.clear(),
+        }
+        if self.current == Some(id) {
+            self.current = self.library.builds.iter().find(|b| b.tab).map(|b| b.id);
+            self.page = Page::Library;
+        }
+        self.save();
+    }
 
-            Message::TogglePinnedServers => self.pinned_servers_open = !self.pinned_servers_open,
-            Message::ToggleRecentServers => self.recent_servers_open = !self.recent_servers_open,
-            Message::JoinServer(address) => {
-                let Some(server) = data::SERVERS.iter().find(|s| s.address == address) else {
-                    return;
-                };
-                if !server.online {
-                    self.notify(format!("Сервер {address} не отвечает"));
-                } else {
-                    self.open_profile(server.profile);
-                    self.start_game(Some(address));
+    fn sign_in(&mut self) -> Task<Message> {
+        let client_id = self.client_id();
+        self.auth_generation += 1;
+        self.auth = Auth::Connecting;
+        let generation = self.auth_generation;
+        Task::run(account::sign_in(client_id), move |step| {
+            Message::Auth(generation, step)
+        })
+    }
+
+    fn open_target(&mut self, target: &str) {
+        if let Err(error) = backend::open(target) {
+            self.notify(format!("Не удалось открыть {target}: {error}"));
+        }
+    }
+
+    fn close_overlay(&mut self) {
+        if self.modal.is_some() {
+            if matches!(self.modal, Some(Modal::Login)) {
+                self.after_login = None;
+            }
+            self.modal = None;
+        } else {
+            self.notifications_open = false;
+        }
+    }
+
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::WindowReady(id) => self.window = id,
+            Message::DragWindow => {
+                if let Some(id) = self.window {
+                    return window::drag(id);
                 }
             }
-
-            // «Играть» всегда запускает обычный Minecraft, без сервера.
-            Message::PlayPressed => match self.launch {
-                Launch::Running { profile } if Some(profile) == self.active => {
-                    self.launch = Launch::Idle;
-                    self.logs.push((profile, "Игра остановлена".into()));
+            Message::ResizeWindow(direction) => {
+                if let Some(id) = self.window {
+                    return window::drag_resize(id, direction);
                 }
-                _ => self.start_game(None),
-            },
-            Message::CancelLaunch => self.launch = Launch::Idle,
+            }
+            Message::Minimize => {
+                if let Some(id) = self.window {
+                    return window::minimize(id, true);
+                }
+            }
+            Message::ToggleMaximize => {
+                if let Some(id) = self.window {
+                    return window::toggle_maximize(id);
+                }
+            }
+            Message::Close => return iced::exit(),
+            Message::Escape => self.close_overlay(),
             Message::Tick => {
-                if let Some((_, ticks)) = &mut self.notice {
+                if let Some((_, ticks)) = &mut self.toast {
                     *ticks = ticks.saturating_sub(1);
                     if *ticks == 0 {
-                        self.notice = None;
+                        self.toast = None;
                     }
                 }
-                if let Launch::Starting { profile, progress } = self.launch {
-                    if progress < 100.0 {
-                        self.launch = Launch::Starting {
-                            profile,
-                            progress: (progress + 4.0).min(100.0),
-                        };
-                    } else {
-                        self.launch = Launch::Running { profile };
-                        self.logs.push((profile, "Игра запущена (имитация)".into()));
-                        if let Some(p) = self.profiles.iter_mut().find(|p| p.id == profile) {
-                            p.last_launch = Some("только что");
+            }
+
+            Message::Open(page) => {
+                if page == Page::Build && self.active().is_none() {
+                    self.page = Page::Library;
+                } else {
+                    self.page = page;
+                }
+                self.notifications_open = false;
+                if matches!(self.modal, Some(Modal::Login)) {
+                    self.modal = None;
+                    self.after_login = None;
+                }
+            }
+            Message::OpenTab(id) => return self.open_tab(id),
+            Message::CloseTab(id) => {
+                if let Some(build) = self.build_mut(id) {
+                    build.tab = false;
+                }
+                self.save();
+                if self.current == Some(id) {
+                    self.current = None;
+                    let next = self.library.builds.iter().find(|b| b.tab).map(|b| b.id);
+                    match next {
+                        Some(next) => {
+                            let page = self.page;
+                            let task = self.open_tab(next);
+                            self.page = page;
+                            return task;
                         }
+                        None => self.page = Page::Library,
                     }
                 }
             }
+            Message::BuildTab(tab) => self.tab = tab,
+            Message::ToggleServers => {
+                self.servers_open = !self.servers_open;
+                if self.servers_open {
+                    return self.ping_servers();
+                }
+            }
+            Message::Pinged(address, online) => {
+                self.online.insert(address, online);
+            }
+            Message::ToggleNotifications => {
+                self.notifications_open = !self.notifications_open;
+                self.unread = 0;
+                self.toast = None;
+            }
 
-            Message::SubTab(tab) => self.sub_tab = tab,
-            Message::Section(section) => self.section = section,
-            Message::Search(search) => self.search = search,
+            Message::Section(section) => {
+                self.section = section;
+                self.search.clear();
+                return self.refresh_catalog(false);
+            }
+            Message::Search(text) => {
+                self.search = text;
+                return self.refresh_catalog(true);
+            }
             Message::Source(source) => self.source = source,
-            Message::Category(category) => self.category = category,
-            Message::Sort(sort) => self.sort = sort,
-            Message::Refresh => self.notify("Каталог обновлён"),
-
-            Message::Install(slug) => self.install(slug),
-            Message::Uninstall(slug) => {
-                if let Some(profile) = self.profile_mut() {
-                    profile.installed.retain(|i| i.slug != slug);
+            Message::Category(category) => {
+                self.category = category;
+                return self.refresh_catalog(false);
+            }
+            Message::Sort(sort) => {
+                self.sort = sort;
+                return self.refresh_catalog(false);
+            }
+            Message::RunSearch(generation) => {
+                if generation != self.search_generation {
+                    return Task::none();
                 }
-                self.more = None;
-                self.details = None;
-            }
-            Message::Update(slug) => self.update_mods(Some(slug)),
-            Message::UpdateAll => self.update_mods(None),
-            Message::ToggleMod(slug) => {
-                if let Some(profile) = self.profile_mut() && let Some(item) = profile.installed.iter_mut().find(|i| i.slug == slug) {
-                    item.enabled = !item.enabled;
-                }
-            }
-            Message::ToggleDetails(slug) => {
-                self.details = (self.details != Some(slug)).then_some(slug);
-            }
-            Message::ToggleMore(slug) => {
-                self.more = (self.more != Some(slug)).then_some(slug);
-            }
-
-            Message::OpenSettings => {
-                self.settings = self.profile().map(|p| SettingsDraft {
-                    name: p.name.clone(),
-                    loader_version: p.loader_version.clone(),
-                    memory: p.memory,
-                    java: p.java,
+                let Some(build) = self.active() else {
+                    return Task::none();
+                };
+                let query = modrinth::Search {
+                    text: self.search.trim().to_string(),
+                    loader: build.loader,
+                    mc: build.mc.clone(),
+                    category: CATEGORIES
+                        .iter()
+                        .find(|c| c.0 == self.category)
+                        .and_then(|c| c.1),
+                    index: SORTS
+                        .iter()
+                        .find(|s| s.0 == self.sort)
+                        .map_or("downloads", |s| s.1),
+                };
+                return Task::perform(modrinth::search(query), move |result| {
+                    Message::SearchDone(generation, result)
                 });
             }
-            Message::CloseSettings => self.settings = None,
-            Message::SaveSettings => {
-                let valid = self
-                    .settings
-                    .as_ref()
-                    .is_some_and(|d| !d.name.trim().is_empty());
-                if valid {
-                    let locked = self.is_locked();
-                    let draft = self.settings.take();
-                    if let (Some(draft), Some(profile)) = (draft, self.profile_mut()) {
-                        profile.name = draft.name.trim().to_string();
-                        if !locked {
-                            profile.loader_version = draft.loader_version;
-                            profile.memory = draft.memory;
-                            profile.java = draft.java;
-                        }
+            Message::SearchDone(generation, result) => {
+                if generation == self.search_generation {
+                    self.catalog.loading = false;
+                    match result {
+                        Ok(hits) => self.catalog.hits = hits,
+                        Err(error) => self.catalog.error = Some(error),
                     }
                 }
             }
-            Message::DraftName(name) => {
-                if let Some(draft) = &mut self.settings {
-                    draft.name = name.chars().take(32).collect();
+            Message::Install(slug) => {
+                if let Some(id) = self.current {
+                    if self.is_running(id) {
+                        self.notify("Нельзя менять моды, пока игра запущена");
+                    } else {
+                        return self.install(id, vec![slug]);
+                    }
                 }
             }
-            Message::DraftVersion(version) => {
-                if let Some(draft) = &mut self.settings {
-                    draft.loader_version = version;
+            Message::Installed(build, requested, result) => {
+                for slug in &requested {
+                    self.installing.remove(&(build, slug.clone()));
+                }
+                // Это могла быть докачка перед запуском игры.
+                let launching = self
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.request.build == build && r.stage == "Загрузка модов");
+                match result {
+                    Ok(mods) => {
+                        self.merge(build, mods);
+                        if launching {
+                            return self.start_game();
+                        }
+                    }
+                    Err(error) => {
+                        if launching {
+                            self.run = None;
+                        }
+                        self.notify(format!("Не удалось установить моды. {error}"));
+                    }
                 }
             }
-            Message::DraftMemory(memory) => {
-                if let Some(draft) = &mut self.settings {
-                    draft.memory = memory;
+            Message::UpdatesFound(build, found) => {
+                for (slug, version) in found {
+                    self.updates.insert((build, slug), version);
                 }
             }
-            Message::DraftJava(java) => {
-                if let Some(draft) = &mut self.settings {
-                    draft.java = java;
+            Message::ToggleMod(slug) => {
+                let Some(id) = self.current else {
+                    return Task::none();
+                };
+                if self.is_running(id) {
+                    self.notify("Нельзя менять моды, пока игра запущена");
+                    return Task::none();
+                }
+                let mut failure = None;
+                if let Some(item) = self
+                    .build_mut(id)
+                    .and_then(|b| b.mods.iter_mut().find(|m| m.slug == slug))
+                {
+                    let enabled = !item.enabled;
+                    let moved = item.file.as_ref().map_or(Ok(()), |file| {
+                        files::set_enabled(&files::mods_dir(id), file, enabled)
+                    });
+                    match moved {
+                        Ok(()) => item.enabled = enabled,
+                        Err(error) => failure = Some(error),
+                    }
+                }
+                match failure {
+                    Some(error) => self.notify(format!("Не удалось переключить мод: {error}")),
+                    None => self.save(),
+                }
+            }
+            Message::DeleteMod(slug) => {
+                let Some(id) = self.current else {
+                    return Task::none();
+                };
+                if self.is_running(id) || self.is_installing(id) {
+                    self.notify("Нельзя удалять моды во время игры или установки");
+                    return Task::none();
+                }
+                let file = self
+                    .build(id)
+                    .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
+                    .and_then(|m| m.file.clone());
+                if let Some(file) = file
+                    && let Err(error) = files::remove(&files::mods_dir(id), &file)
+                {
+                    self.notify(format!("Не удалось удалить {file}: {error}"));
+                    return Task::none();
+                }
+                if let Some(build) = self.build_mut(id) {
+                    build.mods.retain(|m| m.slug != slug);
+                }
+                self.save();
+            }
+
+            Message::Group(group) => self.group = group,
+            Message::LibrarySearch(text) => self.library_search = text,
+            Message::NewGroup => self.modal = Some(Modal::Group(String::new())),
+            Message::GroupName(name) => {
+                if let Some(Modal::Group(value)) = &mut self.modal {
+                    *value = name.chars().take(24).collect();
+                }
+            }
+            Message::SaveGroup => {
+                if let Some(Modal::Group(name)) = &self.modal {
+                    let name = name.trim().to_string();
+                    if !name.is_empty() && !self.library.groups.contains(&name) {
+                        self.library.groups.push(name);
+                        self.save();
+                    }
+                    self.modal = None;
                 }
             }
 
-            Message::Notice(text) => self.notify(text),
-            Message::CloseMenus => self.all_profiles_open = false,
-        }
-    }
+            Message::NewBuild => {
+                self.modal = Some(Modal::Build(Form {
+                    id: None,
+                    name: "Новая сборка".into(),
+                    loader: Loader::Fabric,
+                    loader_version: Loader::Fabric.default_version("1.21.4").into(),
+                    mc: "1.21.4".into(),
+                    group: self
+                        .group
+                        .clone()
+                        .or_else(|| self.library.groups.first().cloned())
+                        .unwrap_or_default(),
+                    gc: Gc::G1,
+                    memory: 4,
+                    confirm_delete: false,
+                }));
+            }
+            Message::EditBuild(id) => {
+                self.modal = self.build(id).map(|b| {
+                    Modal::Build(Form {
+                        id: Some(b.id),
+                        name: b.name.clone(),
+                        loader: b.loader,
+                        loader_version: b.loader_version.clone(),
+                        mc: b.mc.clone(),
+                        group: b.group.clone(),
+                        gc: b.gc,
+                        memory: b.memory_gb,
+                        confirm_delete: false,
+                    })
+                });
+            }
+            Message::Form(field) => {
+                if let Some(Modal::Build(form)) = &mut self.modal {
+                    form.confirm_delete = false;
+                    match field {
+                        Field::Name(name) => form.name = name.chars().take(32).collect(),
+                        Field::Loader(loader) => {
+                            form.loader = loader;
+                            form.loader_version = loader.default_version(&form.mc).into();
+                        }
+                        Field::LoaderVersion(version) => {
+                            form.loader_version = version.trim().into();
+                        }
+                        Field::Minecraft(mc) => {
+                            form.mc = mc.trim().into();
+                            if java_major(&form.mc) < 17 {
+                                form.gc = Gc::G1;
+                            }
+                        }
+                        Field::Group(group) => form.group = group,
+                        Field::Gc(gc) => form.gc = gc,
+                        Field::Memory(memory) => form.memory = memory,
+                    }
+                }
+            }
+            Message::SaveBuild => return self.save_build(),
+            Message::DeleteBuild => self.delete_build(),
+            Message::CloseModal => self.close_overlay(),
 
-    /// Пока активная сборка запущена, менять можно только название.
-    pub fn is_locked(&self) -> bool {
-        match self.launch {
-            Launch::Idle => false,
-            Launch::Starting { profile, .. } | Launch::Running { profile } => {
-                Some(profile) == self.active
+            Message::NewServer => {
+                if let Some(build) = self.current.or(self.library.builds.first().map(|b| b.id)) {
+                    self.modal = Some(Modal::Server {
+                        address: String::new(),
+                        build,
+                    });
+                }
+            }
+            Message::ServerAddress(text) => {
+                if let Some(Modal::Server { address, .. }) = &mut self.modal {
+                    *address = text.trim().to_string();
+                }
+            }
+            Message::ServerBuild(name) => {
+                let found = self.library.builds.iter().find(|b| b.name == name);
+                if let (Some(found), Some(Modal::Server { build, .. })) = (found, &mut self.modal) {
+                    *build = found.id;
+                }
+            }
+            Message::SaveServer => {
+                if let Some(Modal::Server { address, build }) = &self.modal
+                    && !address.is_empty()
+                    && !address.starts_with('-')
+                {
+                    let server = Server {
+                        address: address.clone(),
+                        pinned: true,
+                        build: *build,
+                    };
+                    self.library.servers.retain(|s| s.address != server.address);
+                    self.library.servers.push(server);
+                    self.modal = None;
+                    self.save();
+                    return self.ping_servers();
+                }
+            }
+            Message::HoverServer(address) => self.hovered_server = address,
+            Message::RemoveServer(address) => {
+                self.library.servers.retain(|s| s.address != address);
+                self.save();
+            }
+
+            Message::Play(build) => return self.play(build, None),
+            Message::Join(address) => {
+                let found = self
+                    .library
+                    .servers
+                    .iter()
+                    .find(|s| s.address == address)
+                    .map(|s| s.build);
+                if let Some(build) = found {
+                    let open = self.open_tab(build);
+                    return Task::batch([open, self.play(build, Some(address))]);
+                }
+            }
+            Message::Stop => {
+                if let Some(Run {
+                    request,
+                    pid: Some(pid),
+                    ..
+                }) = &self.run
+                {
+                    return Task::perform(game::stop(request.clone(), *pid), Message::Stopped);
+                }
+            }
+            Message::Stopped(result) => {
+                if let Err(error) = result {
+                    self.notify(format!("Не удалось остановить игру: {error}"));
+                }
+            }
+            Message::Game(build, event) => self.game_event(build, event),
+
+            Message::Account => {
+                if self.account.is_some() {
+                    self.page = Page::Settings;
+                } else {
+                    self.modal = Some(Modal::Login);
+                }
+            }
+            Message::SignIn => return self.sign_in(),
+            Message::SignOut => {
+                account::forget();
+                self.account = None;
+                self.auth = Auth::Idle;
+                self.auth_generation += 1;
+            }
+            Message::Auth(generation, step) => {
+                // Ответ отменённой попытки входа нам уже не нужен.
+                if generation != self.auth_generation {
+                    return Task::none();
+                }
+                match step {
+                    AuthStep::Code { code, url } => self.auth = Auth::Code { code, url },
+                    AuthStep::Done(profile) => {
+                        self.auth = Auth::Idle;
+                        self.account = Some(profile);
+                        if matches!(self.modal, Some(Modal::Login)) {
+                            self.modal = None;
+                        }
+                        if let Some((build, server)) = self.after_login.take() {
+                            return self.play(build, server);
+                        }
+                    }
+                    AuthStep::Failed(error) => {
+                        let reason = account::explain(&error);
+                        self.auth = Auth::Error(reason.clone());
+                        self.notify(format!("Вход не выполнен. {reason}"));
+                    }
+                }
+            }
+            Message::Copy(text) => return iced::clipboard::write(text),
+            Message::Browse(url) => {
+                if url.starts_with("https://") {
+                    self.open_target(&url);
+                }
+            }
+            Message::ClientId(value) => {
+                self.library.client_id = value.trim().to_string();
+                self.save();
+            }
+            Message::OpenFolder(id) => {
+                let dir = files::instance_dir(id);
+                match std::fs::create_dir_all(&dir) {
+                    Ok(()) => self.open_target(&dir.to_string_lossy()),
+                    Err(error) => self.notify(format!("Не удалось создать папку: {error}")),
+                }
+            }
+            Message::OpenDataFolder => {
+                self.open_target(&AppState::data_dir().to_string_lossy());
             }
         }
+        Task::none()
     }
 }
