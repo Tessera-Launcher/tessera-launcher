@@ -1,0 +1,176 @@
+//! Экран «Все сборки».
+
+use iced::widget::{
+    Space, button, column, container, mouse_area, row, scrollable, text, text_input,
+};
+use iced::{Center, Color, Element, Fill};
+
+use crate::app::Tessera;
+use crate::message::Message;
+use crate::model::{Build, Loader};
+use crate::theme::*;
+use crate::ui::pages::build::PAD;
+use crate::ui::widgets::{badge, cube, empty, icon, icon_button, labelled, line};
+use crate::ui::{icons, style};
+
+const COLUMNS: usize = 3;
+
+pub fn view(app: &Tessera) -> Element<'_, Message> {
+    let builds = &app.library.builds;
+    let open = builds.iter().filter(|b| b.tab).count();
+
+    let header = row![
+        text("Все сборки").size(18.0).font(BOLD),
+        text(format!("{} профилей · {open} во вкладках", builds.len()))
+            .size(10.5)
+            .font(MONO)
+            .color(TEXT_MUTED),
+        Space::new().width(Fill),
+        button(labelled(icons::FOLDER, "Группа", TEXT))
+            .padding([8.0, 12.0])
+            .style(style::filled(CARD, TEXT))
+            .on_press(Message::NewGroup),
+        button(labelled(icons::PLUS, "Новая сборка", PRIMARY_INK))
+            .padding([8.0, 14.0])
+            .style(style::primary)
+            .on_press(Message::NewBuild),
+    ]
+    .spacing(10.0)
+    .align_y(Center);
+
+    let filter = |value: Option<&str>, label: String, count: usize| {
+        let selected = app.group.as_deref() == value;
+        button(
+            row![
+                text(label).size(11.5).font(MEDIUM),
+                text(count.to_string()).size(10.0).color(TEXT_MUTED),
+            ]
+            .spacing(5.0)
+            .align_y(Center),
+        )
+        .padding([6.0, 10.0])
+        .style(style::chip(selected))
+        .on_press(Message::Group(value.map(String::from)))
+    };
+
+    let mut filters = row![filter(None, "Все".into(), builds.len())].spacing(6.0);
+    for group in &app.library.groups {
+        let count = builds.iter().filter(|b| &b.group == group).count();
+        filters = filters.push(filter(Some(group.as_str()), group.clone(), count));
+    }
+
+    let search = text_input("Поиск сборки…", &app.library_search)
+        .on_input(Message::LibrarySearch)
+        .size(11.5)
+        .padding([7.0, 10.0])
+        .width(218.0)
+        .style(style::input);
+
+    let query = app.library_search.trim().to_lowercase();
+    let shown: Vec<&Build> = builds
+        .iter()
+        .filter(|b| app.group.as_ref().is_none_or(|g| &b.group == g))
+        .filter(|b| query.is_empty() || b.name.to_lowercase().contains(&query))
+        .collect();
+
+    let cards = if shown.is_empty() {
+        empty("Здесь пусто", "Создайте сборку или измените фильтр.", None)
+    } else {
+        let mut rows = column![].spacing(12.0);
+        for chunk in shown.chunks(COLUMNS) {
+            let mut cells = row![].spacing(12.0);
+            for build in chunk {
+                cells = cells.push(card(app, build));
+            }
+            for _ in chunk.len()..COLUMNS {
+                cells = cells.push(Space::new().width(Fill));
+            }
+            rows = rows.push(cells);
+        }
+        rows.into()
+    };
+
+    column![
+        container(header).padding(iced::Padding {
+            top: 15.0,
+            right: PAD,
+            bottom: 12.0,
+            left: PAD,
+        }),
+        container(row![filters, Space::new().width(Fill), search].align_y(Center))
+            .padding([0.0, PAD]),
+        scrollable(container(cards).padding(iced::Padding {
+            top: 14.0,
+            right: PAD,
+            bottom: PAD,
+            left: PAD,
+        }))
+        .height(Fill),
+    ]
+    .into()
+}
+
+fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
+    let mut title = row![text(&build.name).size(12.5).font(SEMIBOLD)]
+        .spacing(6.0)
+        .align_y(Center);
+    if build.tab {
+        title = title.push(badge("TAB"));
+    }
+
+    let running = app.is_running(build.id);
+    let play = button(
+        container(icon(
+            if running { icons::STOP } else { icons::PLAY },
+            11.0,
+            PRIMARY_INK,
+        ))
+        .center_x(Fill)
+        .center_y(Fill),
+    )
+    .width(27.0)
+    .height(27.0)
+    .padding(0)
+    .style(style::primary)
+    .on_press(if running {
+        Message::Stop
+    } else {
+        Message::Play(build.id)
+    });
+
+    let top = row![
+        cube(40.0),
+        column![title, text(&build.group).size(10.5).color(TEXT_MUTED)]
+            .spacing(3.0)
+            .width(Fill),
+        icon_button(icons::SETTINGS, 27.0, Message::EditBuild(build.id)),
+        play,
+    ]
+    .spacing(10.0)
+    .align_y(Center);
+
+    let loader = if build.loader == Loader::Vanilla {
+        "Vanilla".to_string()
+    } else {
+        format!("{} {}", build.loader.label(), build.loader_version)
+    };
+    let chips = row![
+        badge(loader),
+        badge(format!("MC {}", build.mc)),
+        badge(format!("XMX {}G", build.memory_gb)),
+    ]
+    .spacing(6.0);
+
+    let content = column![top, line(), chips].spacing(9.0);
+
+    // Нажатие по самой карточке открывает сборку.
+    mouse_area(
+        container(content)
+            .width(Fill)
+            .padding(12.0)
+            .style(style::boxed(CARD, Color::TRANSPARENT, 10.0)),
+    )
+    .on_press(Message::OpenTab(build.id))
+    .interaction(iced::mouse::Interaction::Pointer)
+    .into()
+}

@@ -1,0 +1,385 @@
+//! Диалоги поверх окна.
+
+use iced::widget::{Space, button, column, container, pick_list, row, slider, text, text_input};
+use iced::{Center, Color, Element, Fill, Length};
+
+use crate::app::{Auth, Form, Modal, Tessera};
+use crate::message::{Field, Message};
+use crate::model::{Gc, Loader, java_major};
+use crate::theme::*;
+use crate::ui::widgets::{badge, cube, icon_button, line};
+use crate::ui::{icons, style};
+
+const WIDTH: f32 = 460.0;
+
+/// Пункт списка Java: «Java 21 (G1GC)».
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Java(u8, Gc);
+
+impl std::fmt::Display for Java {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Java {} ({})", self.0, self.1.label())
+    }
+}
+
+pub fn view<'a>(app: &'a Tessera, modal: &'a Modal) -> Element<'a, Message> {
+    match modal {
+        Modal::Build(form) => build(app, form),
+        Modal::Group(name) => group(name),
+        Modal::Server { address, build } => server(app, address, *build),
+        Modal::Login => login(app),
+    }
+}
+
+fn frame<'a>(
+    title: &'a str,
+    body: Element<'a, Message>,
+    footer: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let header = row![
+        cube(28.0),
+        text(title).size(14.0).font(BOLD).width(Fill),
+        icon_button(icons::X, 26.0, Message::CloseModal),
+    ]
+    .spacing(10.0)
+    .align_y(Center);
+
+    container(column![
+        container(header).padding([13.0, 16.0]),
+        line(),
+        container(body).padding(16.0),
+        line(),
+        container(footer).padding([12.0, 16.0]),
+    ])
+    .width(WIDTH)
+    .style(style::floating(MODAL, LINE, 12.0))
+    .into()
+}
+
+fn field<'a>(label: &'a str, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    column![text(label).size(11.0).color(TEXT_SECONDARY), control.into(),]
+        .spacing(6.0)
+        .width(Fill)
+        .into()
+}
+
+fn input<'a>(
+    placeholder: &str,
+    value: &str,
+    change: impl Fn(String) -> Message + 'a,
+    submit: Message,
+) -> Element<'a, Message> {
+    text_input(placeholder, value)
+        .on_input(change)
+        .on_submit(submit)
+        .size(12.0)
+        .padding(9.0)
+        .style(style::input)
+        .into()
+}
+
+fn buttons<'a>(
+    left: Option<Element<'a, Message>>,
+    confirm: &'a str,
+    message: Option<Message>,
+) -> Element<'a, Message> {
+    let mut content = row![].spacing(8.0).align_y(Center);
+    if let Some(left) = left {
+        content = content.push(left);
+    }
+    content
+        .push(Space::new().width(Fill))
+        .push(
+            button(text("Отмена").size(11.5).font(MEDIUM))
+                .padding([8.0, 12.0])
+                .style(style::filled(CARD, TEXT))
+                .on_press(Message::CloseModal),
+        )
+        .push(
+            button(text(confirm).size(11.5).font(SEMIBOLD))
+                .padding([8.0, 12.0])
+                .style(style::primary)
+                .on_press_maybe(message),
+        )
+        .into()
+}
+
+fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
+    let locked = form
+        .id
+        .is_some_and(|id| app.is_running(id) || app.is_installing(id));
+
+    let mut loaders = row![].spacing(6.0);
+    for loader in Loader::ALL {
+        loaders = loaders.push(
+            button(container(text(loader.label()).size(11.5).font(MEDIUM)).center_x(Fill))
+                .width(Fill)
+                .padding([8.0, 0.0])
+                .style(style::chip(form.loader == loader))
+                .on_press_maybe((!locked).then_some(Message::Form(Field::Loader(loader)))),
+        );
+    }
+
+    let version = if form.loader == Loader::Vanilla {
+        input(
+            "не нужна",
+            "",
+            |_| Message::Form(Field::LoaderVersion(String::new())),
+            Message::SaveBuild,
+        )
+    } else {
+        input(
+            "например 0.16.10",
+            &form.loader_version,
+            |v| Message::Form(Field::LoaderVersion(v)),
+            Message::SaveBuild,
+        )
+    };
+
+    let major = java_major(&form.mc);
+    let mut javas = vec![Java(major, Gc::G1)];
+    if major >= 17 {
+        javas.push(Java(major, Gc::Z));
+    }
+
+    let memory = column![
+        row![
+            text("Выделенная память (Xmx)")
+                .size(11.0)
+                .color(TEXT_SECONDARY)
+                .width(Fill),
+            badge(format!("{} GB", form.memory)),
+        ]
+        .align_y(Center),
+        slider(1..=16_u8, form.memory, |v| Message::Form(Field::Memory(v)))
+            .style(style::memory_slider),
+        row![
+            text("1G").size(9.0).font(MONO).color(TEXT_MUTED),
+            Space::new().width(Fill),
+            text("4G").size(9.0).font(MONO).color(TEXT_MUTED),
+            Space::new().width(Length::FillPortion(1)),
+            text("8G").size(9.0).font(MONO).color(TEXT_MUTED),
+            Space::new().width(Fill),
+            text("12G").size(9.0).font(MONO).color(TEXT_MUTED),
+            Space::new().width(Fill),
+            text("16G").size(9.0).font(MONO).color(TEXT_MUTED),
+        ],
+    ]
+    .spacing(6.0);
+
+    let mut body = column![
+        field(
+            "Название сборки",
+            input(
+                "Название",
+                &form.name,
+                |v| Message::Form(Field::Name(v)),
+                Message::SaveBuild
+            ),
+        ),
+        field("Ядро / Загрузчик API", loaders),
+        row![
+            field("Версия загрузчика / API", version),
+            field(
+                "Версия Minecraft",
+                input(
+                    "например 1.21.4",
+                    &form.mc,
+                    |v| Message::Form(Field::Minecraft(v)),
+                    Message::SaveBuild
+                ),
+            ),
+        ]
+        .spacing(10.0),
+        row![
+            field(
+                "Группа",
+                pick_list(
+                    app.library.groups.as_slice(),
+                    Some(form.group.clone()),
+                    |g| Message::Form(Field::Group(g)),
+                )
+                .width(Fill)
+                .text_size(12.0)
+                .padding(9.0)
+                .style(style::select)
+                .menu_style(style::options),
+            ),
+            field(
+                "Java / JVM",
+                pick_list(javas, Some(Java(major, form.gc)), |j: Java| {
+                    Message::Form(Field::Gc(j.1))
+                })
+                .width(Fill)
+                .text_size(12.0)
+                .padding(9.0)
+                .style(style::select)
+                .menu_style(style::options),
+            ),
+        ]
+        .spacing(10.0),
+        memory,
+    ]
+    .spacing(12.0);
+
+    if locked {
+        body = body.push(
+            text("Сборка занята: сохранятся только название и группа.")
+                .size(11.0)
+                .color(DANGER),
+        );
+    } else if let Some(error) = form.error() {
+        body = body.push(text(error).size(11.0).color(DANGER));
+    }
+
+    let delete = form.id.map(|_| {
+        let label = if form.confirm_delete {
+            "Удалить вместе с файлами?"
+        } else {
+            "Удалить"
+        };
+        button(text(label).size(11.5).font(SEMIBOLD).color(DANGER))
+            .padding([8.0, 8.0])
+            .style(style::ghost(DANGER))
+            .on_press(Message::DeleteBuild)
+            .into()
+    });
+
+    let title = if form.id.is_some() {
+        "Настройки сборки"
+    } else {
+        "Новая сборка"
+    };
+    frame(
+        title,
+        body.into(),
+        buttons(
+            delete,
+            "Сохранить",
+            form.error().is_none().then_some(Message::SaveBuild),
+        ),
+    )
+}
+
+fn group<'a>(name: &'a str) -> Element<'a, Message> {
+    frame(
+        "Новая группа",
+        field(
+            "Название группы",
+            input(
+                "Например, Креатив",
+                name,
+                Message::GroupName,
+                Message::SaveGroup,
+            ),
+        ),
+        buttons(
+            None,
+            "Создать",
+            (!name.trim().is_empty()).then_some(Message::SaveGroup),
+        ),
+    )
+}
+
+fn server<'a>(app: &'a Tessera, address: &'a str, build: u64) -> Element<'a, Message> {
+    let names: Vec<String> = app.library.builds.iter().map(|b| b.name.clone()).collect();
+    let selected = app.build(build).map(|b| b.name.clone());
+    let body = column![
+        field(
+            "Адрес сервера",
+            input(
+                "play.example.com",
+                address,
+                Message::ServerAddress,
+                Message::SaveServer
+            ),
+        ),
+        field(
+            "Запускать со сборкой",
+            pick_list(names, selected, Message::ServerBuild)
+                .width(Fill)
+                .text_size(12.0)
+                .padding(9.0)
+                .style(style::select)
+                .menu_style(style::options),
+        ),
+    ]
+    .spacing(12.0);
+
+    frame(
+        "Новый сервер",
+        body.into(),
+        buttons(
+            None,
+            "Добавить",
+            (!address.is_empty()).then_some(Message::SaveServer),
+        ),
+    )
+}
+
+fn login(app: &Tessera) -> Element<'_, Message> {
+    let hint = text("Нужен аккаунт Microsoft с лицензией Minecraft Java Edition.")
+        .size(11.0)
+        .color(TEXT_MUTED);
+    let (body, confirm, message): (Element<'_, Message>, &str, Option<Message>) = match &app.auth {
+        Auth::Idle => (
+            column![
+                text("Войдите в аккаунт Microsoft, на котором куплен Minecraft.").size(12.0),
+                hint,
+            ]
+            .spacing(6.0)
+            .into(),
+            "Войти",
+            Some(Message::SignIn),
+        ),
+        Auth::Connecting => (
+            text("Связываемся с Microsoft…").size(12.0).into(),
+            "Войти",
+            None,
+        ),
+        Auth::Code { code, url } => (
+            column![
+                text("Откройте страницу Microsoft и введите этот код:").size(12.0),
+                container(text(code).size(24.0).font(BOLD))
+                    .center_x(Fill)
+                    .padding(10.0)
+                    .style(style::boxed(INPUT, Color::TRANSPARENT, 8.0)),
+                row![
+                    text(url)
+                        .size(11.0)
+                        .font(MONO)
+                        .color(TEXT_MUTED)
+                        .width(Fill),
+                    button(text("Скопировать код").size(11.0))
+                        .padding([6.0, 10.0])
+                        .style(style::filled(CARD, TEXT))
+                        .on_press(Message::Copy(code.clone())),
+                ]
+                .spacing(8.0)
+                .align_y(Center),
+                hint,
+            ]
+            .spacing(10.0)
+            .into(),
+            "Открыть страницу",
+            Some(Message::Browse(url.clone())),
+        ),
+        Auth::Error(error) => (
+            column![
+                text("Вход не выполнен").size(12.0).font(SEMIBOLD),
+                text(error).size(11.5).color(DANGER),
+                hint,
+            ]
+            .spacing(8.0)
+            .into(),
+            "Повторить",
+            Some(Message::SignIn),
+        ),
+    };
+
+    frame(
+        "Вход через Microsoft",
+        body,
+        buttons(None, confirm, message),
+    )
+}
