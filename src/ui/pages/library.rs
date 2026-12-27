@@ -1,19 +1,21 @@
 //! Экран «Все сборки».
 
-use iced::widget::{
-    Space, button, column, container, mouse_area, row, scrollable, text, text_input,
-};
+use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 
+use crate::anim::Anim;
 use crate::app::Tessera;
 use crate::message::Message;
 use crate::model::{Build, Loader};
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
-use crate::ui::widgets::{badge, cube, empty, icon, icon_button, labelled, line};
+use crate::ui::widgets::{
+    badge, build_tile, empty, hover, icon, icon_button, labelled, line, mix, search,
+};
 use crate::ui::{icons, style};
 
 const COLUMNS: usize = 3;
+const SOLID: Color = Color::from_rgb8(0x8d, 0x90, 0x8d);
 
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let builds = &app.library.builds;
@@ -59,12 +61,12 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         filters = filters.push(filter(Some(group.as_str()), group.clone(), count));
     }
 
-    let search = text_input("Поиск сборки…", &app.library_search)
-        .on_input(Message::LibrarySearch)
-        .size(11.5)
-        .padding([7.0, 10.0])
-        .width(218.0)
-        .style(style::input);
+    let search = search(
+        "Найти сборку...",
+        &app.library_search,
+        220.0,
+        Message::LibrarySearch,
+    );
 
     let query = app.library_search.trim().to_lowercase();
     let shown: Vec<&Build> = builds
@@ -119,11 +121,19 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     }
 
     let running = app.is_running(build.id);
+    let active = app.current == Some(build.id);
+    let key = Anim::Build(build.id);
+    let t = app.anims.value(&key);
+    let solid = active || running;
     let play = button(
         container(icon(
             if running { icons::STOP } else { icons::PLAY },
-            11.0,
-            PRIMARY_INK,
+            10.0,
+            if solid {
+                PRIMARY_INK
+            } else {
+                mix(PRIMARY, PRIMARY_INK, t)
+            },
         ))
         .center_x(Fill)
         .center_y(Fill),
@@ -131,7 +141,11 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     .width(27.0)
     .height(27.0)
     .padding(0)
-    .style(style::primary)
+    .style(move |_, _| iced::widget::button::Style {
+        background: Some(mix(if solid { SOLID } else { BADGE }, SOLID, t).into()),
+        border: iced::border::rounded(6.0),
+        ..Default::default()
+    })
     .on_press(if running {
         Message::Stop
     } else {
@@ -139,11 +153,12 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     });
 
     let top = row![
-        cube(40.0),
+        build_tile(build),
         column![title, text(&build.group).size(10.5).color(TEXT_MUTED)]
             .spacing(3.0)
             .width(Fill),
-        icon_button(icons::SETTINGS, 27.0, Message::EditBuild(build.id)),
+        icon_button(icons::SETTINGS, 27.0, Message::EditBuild(build.id))
+            .style(style::filled(HOVER, TEXT_SECONDARY)),
         play,
     ]
     .spacing(10.0)
@@ -164,13 +179,24 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let content = column![top, line(), chips].spacing(9.0);
 
     // Нажатие по самой карточке открывает сборку.
-    mouse_area(
+    let lit = if active { 1.0 } else { t };
+    let body = mouse_area(
         container(content)
             .width(Fill)
             .padding(12.0)
-            .style(style::boxed(CARD, Color::TRANSPARENT, 10.0)),
+            .style(style::boxed(
+                mix(CARD, CARD_HOVER, lit),
+                Color::TRANSPARENT,
+                10.0,
+            )),
     )
-    .on_press(Message::OpenTab(build.id))
-    .interaction(iced::mouse::Interaction::Pointer)
-    .into()
+    .on_press(Message::ShowBuild(build.id))
+    .interaction(iced::mouse::Interaction::Pointer);
+    let lifted = container(body).padding(iced::Padding {
+        top: 1.0 - t,
+        bottom: t,
+        left: 0.0,
+        right: 0.0,
+    });
+    hover(key, lifted)
 }
