@@ -47,13 +47,6 @@ pub enum Gc {
 }
 
 impl Gc {
-    pub fn flag(self) -> &'static str {
-        match self {
-            Gc::G1 => "+UseG1GC",
-            Gc::Z => "+UseZGC",
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             Gc::G1 => "G1GC",
@@ -138,7 +131,18 @@ pub struct Server {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Activity {
+    pub time: u64,
+    pub text: String,
+    /// Выделенная часть строки: название сборки или мода.
+    pub subject: String,
+    pub warn: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Library {
+    #[serde(default)]
+    pub activity: Vec<Activity>,
     pub builds: Vec<Build>,
     pub groups: Vec<String>,
     pub servers: Vec<Server>,
@@ -211,24 +215,36 @@ impl Library {
             build(3, "Vanilla", "Основные", Loader::Vanilla, "1.21.4", true),
             build(
                 4,
-                "Create Industry",
-                "Технические",
-                Loader::NeoForge,
-                "1.21.1",
-                false,
-            ),
-            build(5, "Survival", "Основные", Loader::Fabric, "1.21.4", false),
-            build(
-                6,
-                "Snapshot Lab",
-                "Основные",
-                Loader::Vanilla,
+                "Sky Horizon",
+                "Серверные",
+                Loader::Fabric,
                 "1.21.4",
                 false,
             ),
-            build(7, "SkyBlock", "Серверные", Loader::Fabric, "1.21.4", false),
-            build(8, "PvP", "Серверные", Loader::Vanilla, "1.21.1", false),
+            build(
+                5,
+                "Vanilla Peaceful",
+                "Основные",
+                Loader::Fabric,
+                "1.21.4",
+                false,
+            ),
+            build(
+                6,
+                "Redstone Playground",
+                "Технические",
+                Loader::Vanilla,
+                "1.26.2",
+                false,
+            ),
+            build(7, "Cobblemon", "Основные", Loader::Fabric, "1.21.1", false),
+            build(8, "Wynncraft", "Серверные", Loader::Fabric, "1.21.1", false),
         ];
+        builds[1].memory_gb = 6;
+        builds[4].memory_gb = 3;
+        builds[6].memory_gb = 6;
+        builds[6].loader_version = "0.16.2".into();
+        builds[7].loader_version = "0.16.2".into();
         builds[0].mods = vec![
             sample(
                 "fabric-api",
@@ -276,12 +292,23 @@ impl Library {
             servers: vec![
                 server("example.com", true, 1),
                 server("mc.technodev.ru", true, 2),
-                server("sky.horizon.gg", false, 1),
-                server("vanilla.peaceful.lan", false, 3),
+                server("sky.horizon.gg", false, 4),
+                server("vanilla.peaceful.lan", false, 5),
                 server("creative.pixels.ru", false, 3),
                 server("lab.tessera.dev", false, 2),
             ],
             client_id: String::new(),
+            activity: Vec::new(),
+        }
+    }
+}
+
+impl Gc {
+    /// Аргументы JVM, с которыми запускается игра.
+    pub fn jvm_flags(self) -> &'static [&'static str] {
+        match self {
+            Gc::G1 => &["+UseG1GC", "+ParallelRefProcEnabled"],
+            Gc::Z => &["+UseZGC"],
         }
     }
 }
