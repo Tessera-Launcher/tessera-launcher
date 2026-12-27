@@ -16,6 +16,7 @@ iced = { version = "0.14", features = ["tokio", "image", "svg"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 sha2 = "0.10"
+time = { version = "0.3", features = ["local-offset"] }
 
 [lints.cargo]
 unused_dependencies = "allow"
