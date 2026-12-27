@@ -42,16 +42,18 @@ where
     receiver
 }
 
-/// Отвечает ли порт сервера. SRV-записи не учитываются.
-pub async fn reachable(address: String) -> bool {
+/// Время подключения к порту сервера в миллисекундах; `None`, если не отвечает.
+/// SRV-записи не учитываются.
+pub async fn reachable(address: String) -> Option<u32> {
     let target = if address.contains(':') {
         address
     } else {
         format!("{address}:25565")
     };
+    let started = std::time::Instant::now();
     let connect = tokio::net::TcpStream::connect(target);
-    matches!(
-        tokio::time::timeout(std::time::Duration::from_secs(3), connect).await,
-        Ok(Ok(_))
-    )
+    match tokio::time::timeout(std::time::Duration::from_secs(3), connect).await {
+        Ok(Ok(_)) => u32::try_from(started.elapsed().as_millis()).ok(),
+        _ => None,
+    }
 }
