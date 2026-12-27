@@ -1,14 +1,17 @@
 //! Вкладка «Контент»: установленные моды и каталог Modrinth.
 
-use iced::widget::{Space, button, column, container, pick_list, row, text, text_input, toggler};
+use iced::widget::{Space, button, column, container, pick_list, row, text};
 use iced::{Center, Color, Element, Fill};
 
+use crate::anim::Anim;
 use crate::app::{CATEGORIES, SORTS, SOURCES, Tessera};
 use crate::backend::modrinth::Hit;
 use crate::message::{Message, Section};
 use crate::model::{Build, InstalledMod, Loader};
 use crate::theme::*;
-use crate::ui::widgets::{downloads, empty, icon, icon_button, labelled, letters, size};
+use crate::ui::widgets::{
+    downloads, empty, hover, icon, labelled, letters, mix, search, size, switch,
+};
 use crate::ui::{icons, style};
 
 const COLUMNS: usize = 2;
@@ -50,19 +53,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .on_press(Message::Section(value))
     };
 
-    let search = text_input("Поиск по контенту…", &app.search)
-        .on_input(Message::Search)
-        .icon(text_input::Icon {
-            font: iced::Font::DEFAULT,
-            code_point: '⌕',
-            size: Some(14.0.into()),
-            spacing: 6.0,
-            side: text_input::Side::Left,
-        })
-        .size(11.5)
-        .padding([7.0, 10.0])
-        .width(190.0)
-        .style(style::input);
+    let search = search("Поиск по контенту...", &app.search, 200.0, Message::Search);
 
     let categories: Vec<&'static str> = CATEGORIES.iter().map(|c| c.0).collect();
     let sorts: Vec<&'static str> = SORTS.iter().map(|s| s.0).collect();
@@ -104,10 +95,15 @@ fn dropdown<'a>(
     on_select: fn(&'static str) -> Message,
 ) -> Element<'a, Message> {
     pick_list(options, Some(selected), on_select)
-        .width(selected.chars().count() as f32 * 6.7 + 34.0)
-        .handle(pick_list::Handle::Arrow {
-            size: Some(9.0.into()),
-        })
+        .width(selected.chars().count() as f32 * 6.4 + 30.0)
+        .handle(pick_list::Handle::Static(pick_list::Icon {
+            font: REGULAR,
+            code_point: '▾',
+            size: Some(11.0.into()),
+            line_height: text::LineHeight::default(),
+            shaping: text::Shaping::Advanced,
+        }))
+        .font(MEDIUM)
         .text_size(11.5)
         .padding([6.0, 9.0])
         .style(style::dropdown)
@@ -202,6 +198,8 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 }
 
 struct Card<'a> {
+    key: Anim,
+    hover: f32,
     name: &'a str,
     meta: String,
     description: &'a str,
@@ -212,38 +210,69 @@ struct Card<'a> {
 fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     let title = if data.dimmed { TEXT_MUTED } else { TEXT };
     let mut bottom = row![
-        text(data.stats).size(10.0).font(MONO).color(TEXT_MUTED),
+        text(data.stats).size(9.5).font(MONO).color(TEXT_MUTED),
         Space::new().width(Fill),
     ]
-    .spacing(8.0)
+    .spacing(10.0)
     .align_y(Center);
     for action in actions {
         bottom = bottom.push(action);
     }
 
     let info = column![
-        text(data.name).size(13.5).font(SEMIBOLD).color(title),
+        text(data.name).size(14.0).font(BOLD).color(title),
         text(data.meta).size(10.5).font(MONO).color(TEXT_MUTED),
-        container(text(data.description).size(11.0).color(if data.dimmed {
+        container(text(data.description).size(11.5).color(if data.dimmed {
             TEXT_MUTED
         } else {
             TEXT_SECONDARY
         }))
         .height(Fill)
         .clip(true),
-        container(bottom).height(24.0).center_y(24.0),
+        container(bottom).height(26.0).center_y(26.0),
     ]
     .spacing(6.0);
 
-    container(
+    let body = container(
         row![letters(data.name, 112.0), info]
             .spacing(16.0)
             .height(Fill),
     )
     .width(Fill)
     .height(CARD_HEIGHT)
-    .padding(16.0)
-    .style(style::boxed(CARD, Color::TRANSPARENT, 10.0))
+    .padding([14.0, 16.0])
+    .style(style::boxed(
+        mix(CARD, CARD_HOVER, data.hover),
+        Color::TRANSPARENT,
+        12.0,
+    ));
+
+    // При наведении карточка приподнимается на пиксель.
+    let lifted = container(body).padding(iced::Padding {
+        top: 1.0 - data.hover,
+        bottom: data.hover,
+        left: 0.0,
+        right: 0.0,
+    });
+    hover(data.key, lifted)
+}
+
+fn delete_button<'a>(on_press: Message) -> Element<'a, Message> {
+    button(
+        container(icon(icons::TRASH_2, 13.0, TEXT_MUTED))
+            .center_x(Fill)
+            .center_y(Fill),
+    )
+    .width(26.0)
+    .height(26.0)
+    .padding(0)
+    .style(|_, status| button::Style {
+        background: (status == button::Status::Hovered)
+            .then_some(Color { a: 0.14, ..DANGER }.into()),
+        border: iced::border::rounded(6.0),
+        ..Default::default()
+    })
+    .on_press(on_press)
     .into()
 }
 
@@ -280,17 +309,18 @@ fn installed_card<'a>(
         );
     }
     let slug = item.slug.clone();
-    actions.push(
-        toggler(item.enabled)
-            .size(18.0)
-            .on_toggle(move |_| Message::ToggleMod(slug.clone()))
-            .style(style::switch)
-            .into(),
-    );
-    actions.push(icon_button(icons::TRASH_2, 24.0, Message::DeleteMod(item.slug.clone())).into());
+    let rest = if item.enabled { 1.0 } else { 0.0 };
+    let position = app
+        .anims
+        .value_or(&Anim::Switch(build.id, item.slug.clone()), rest);
+    actions.push(switch(position, 36.0, 20.0, Message::ToggleMod(slug)));
+    actions.push(delete_button(Message::DeleteMod(item.slug.clone())));
 
+    let key = Anim::Card(item.slug.clone());
     card(
         Card {
+            hover: app.anims.value(&key),
+            key,
             name: &item.name,
             meta: meta.join(" · "),
             description: &item.description,
@@ -322,8 +352,11 @@ fn catalog_card<'a>(app: &'a Tessera, build: &'a Build, hit: &'a Hit) -> Element
             .into()
     };
 
+    let key = Anim::Card(hit.slug.clone());
     card(
         Card {
+            hover: app.anims.value(&key),
+            key,
             name: &hit.title,
             meta: hit.author.clone(),
             description: &hit.description,
