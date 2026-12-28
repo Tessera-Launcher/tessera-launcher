@@ -13,6 +13,7 @@ use crate::backend::account::{self, AuthStep};
 use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
+use crate::backend::system::Memory;
 use crate::backend::{self, files, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
@@ -143,6 +144,8 @@ pub struct Tessera {
     /// Доступность серверов по последней проверке.
     pub online: HashMap<String, Option<Status>>,
     pub versions: Versions,
+    /// Память компьютера: от неё зависят пределы для сборок.
+    pub memory: Memory,
     pub anims: Animations,
 
     /// Уведомления, новые в конце.
@@ -218,6 +221,7 @@ impl Tessera {
             servers_open: false,
             online: HashMap::new(),
             versions: Versions::default(),
+            memory: Memory::detect(),
             anims: Animations::default(),
             notifications: Vec::new(),
             unread: 0,
@@ -649,7 +653,9 @@ impl Tessera {
         let Some(found) = self.build(build) else {
             return Task::none();
         };
-        let request = game::Request::new(found, server, self.client_id());
+        let mut request = game::Request::new(found, server, self.client_id());
+        // Настройки могли перенести с компьютера, где памяти больше.
+        request.memory_gb = self.memory.clamp(request.memory_gb);
         let missing: Vec<String> = found
             .mods
             .iter()
@@ -1259,7 +1265,7 @@ impl Tessera {
                         .or_else(|| self.library.groups.first().cloned())
                         .unwrap_or_default(),
                     gc: Gc::G1,
-                    memory: 4,
+                    memory: self.memory.recommended().min(4),
                     confirm_delete: false,
                     auto: true,
                 }));
@@ -1275,7 +1281,7 @@ impl Tessera {
                         mc: b.mc.clone(),
                         group: b.group.clone(),
                         gc: b.gc,
-                        memory: b.memory_gb,
+                        memory: self.memory.clamp(b.memory_gb),
                         confirm_delete: false,
                         auto: false,
                     })
