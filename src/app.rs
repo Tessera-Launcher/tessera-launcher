@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iced::keyboard::{self, Key, key::Named};
-use iced::{Element, Subscription, Task, Theme, window};
+use iced::{Element, Point, Size, Subscription, Task, Theme, window};
 use lighty_launcher::auth::UserProfile;
 use lighty_launcher::prelude::AppState;
 
@@ -171,6 +171,7 @@ pub struct Tessera {
     window_mode: window::Mode,
     /// Менять размер можно только в обычном режиме окна.
     window_resizable: bool,
+    window_position: Option<Point>,
     window: Option<window::Id>,
 }
 
@@ -244,6 +245,7 @@ impl Tessera {
             window_maximized: false,
             window_mode: window::Mode::Windowed,
             window_resizable: true,
+            window_position: None,
             window: None,
         };
         if let Some(warning) = warning {
@@ -306,6 +308,13 @@ impl Tessera {
             window::is_maximized(id).map(move |maximized| Message::WindowMaximized(id, maximized)),
             window::mode(id).map(move |mode| Message::WindowMode(id, mode)),
         ])
+    }
+
+    /// Сначала position, затем size монитора: по ним выравниваем отступы.
+    fn fit_window(id: window::Id) -> Task<Message> {
+        window::position(id)
+            .map(Message::WindowPosition)
+            .chain(window::monitor_size(id).map(move |size| Message::MonitorSize(id, size)))
     }
 
     /// В полноэкранном/развёрнутом режиме окно не меняет размер.
@@ -973,8 +982,41 @@ impl Tessera {
         match message {
             Message::WindowReady(id) => {
                 self.window = id;
-                return id.map_or(Task::none(), Self::sync_window);
+                return id.map_or(Task::none(), |id| {
+                    Task::batch([Self::sync_window(id), Self::fit_window(id)])
+                });
             }
+            Message::WindowPosition(position) => self.window_position = position,
+            Message::MonitorSize(id, Some(monitor)) => {
+                // Одинаковый отступ от всех краёв экрана.
+                const MARGIN: f32 = 28.0;
+                let scale = crate::UI_SCALE;
+                let min = Size::new(
+                    crate::MIN_SIZE.width / scale,
+                    crate::MIN_SIZE.height / scale,
+                );
+                let size = Size::new(
+                    (monitor.width - 2.0 * MARGIN).max(min.width),
+                    (monitor.height - 2.0 * MARGIN).max(min.height),
+                );
+                // Сохраняем центр окна при подгонке под экран.
+                let initial = crate::INITIAL_SIZE;
+                let monitor_os = Size::new(monitor.width * scale, monitor.height * scale);
+                let old_pos = self.window_position.unwrap_or(Point::new(
+                    (monitor_os.width - initial.width) / 2.0,
+                    (monitor_os.height - initial.height) / 2.0,
+                ));
+                let center = Point::new(
+                    old_pos.x + initial.width / 2.0,
+                    old_pos.y + initial.height / 2.0,
+                );
+                let pos = Point::new(
+                    center.x - size.width * scale / 2.0,
+                    center.y - size.height * scale / 2.0,
+                );
+                return Task::batch([window::resize(id, size), window::move_to(id, pos)]);
+            }
+            Message::MonitorSize(_, None) => {}
             Message::WindowChanged(id) => return Self::sync_window(id),
             Message::WindowMaximized(id, maximized) => {
                 self.window_maximized = maximized;
