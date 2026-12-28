@@ -2,6 +2,7 @@ pub mod account;
 pub mod files;
 pub mod game;
 pub mod icons;
+pub mod java;
 pub mod modrinth;
 pub mod net;
 pub mod ping;
