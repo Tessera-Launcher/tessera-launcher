@@ -1,5 +1,3 @@
-//! Узкая панель с иконками слева.
-
 use iced::widget::{Space, button, column, container, stack, text, tooltip};
 use iced::{Center, Color, Element, Fill, Right};
 
@@ -133,14 +131,9 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     container(content)
         .width(WIDTH)
         .height(Fill)
-        // Левый нижний угол окна скругляет боковая панель.
         .style(style::rounded(
             RAIL,
-            iced::border::Radius::default().bottom_left(if app.window_full {
-                0.0
-            } else {
-                crate::ui::RADIUS
-            }),
+            iced::border::Radius::default().bottom_left(app.radius()),
         ))
         .into()
 }

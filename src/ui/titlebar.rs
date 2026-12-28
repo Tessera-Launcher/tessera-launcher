@@ -1,5 +1,3 @@
-//! Своя шапка окна: вкладки сборок, серверы, аккаунт и кнопки окна.
-
 use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Center, Color, Element, Fill};
 
@@ -15,7 +13,6 @@ const HEIGHT: f32 = 39.0;
 
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let tabs: Vec<&Build> = app.library.builds.iter().filter(|b| b.tab).collect();
-    // Чем больше вкладок, тем короче названия на них.
     let limit = (64 / tabs.len().max(1)).clamp(3, 22);
 
     let mut strip = row![].spacing(6.0).align_y(Center).padding([0.0, 6.0]);
@@ -25,7 +22,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     }
     strip = strip.push(icon_button(icons::PLUS, 30.0, Message::NewBuild));
 
-    // Пустое место шапки перетаскивает окно.
     let drag = mouse_area(container(Space::new()).width(Fill).height(Fill))
         .on_press(Message::DragWindow)
         .on_double_click(Message::ToggleMaximize);
@@ -94,15 +90,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     )
     .width(Fill)
     .height(HEIGHT)
-    // Верхние углы окна скругляет шапка.
-    .style(style::rounded(
-        CHROME,
-        iced::border::top(if app.window_full {
-            0.0
-        } else {
-            crate::ui::RADIUS
-        }),
-    ))
+    .style(style::rounded(CHROME, iced::border::top(app.radius())))
     .into()
 }
 
@@ -114,13 +102,14 @@ fn window_button<'a>(
 ) -> Element<'a, Message> {
     let key = Anim::Window(index);
     let t = app.anims.value(&key);
-    // Крестик краснеет, как в системных окнах.
     let target = if index == 2 {
         Color::from_rgb8(0xc4, 0x2b, 0x1c)
     } else {
         HOVER
     };
     let background = mix(Color::TRANSPARENT, target, t);
+    let radius =
+        iced::border::Radius::default().top_right(if index == 2 { app.radius() } else { 0.0 });
     let button = button(
         container(icon(data, 11.0, mix(TEXT_SECONDARY, Color::WHITE, t)))
             .center_x(Fill)
@@ -131,6 +120,10 @@ fn window_button<'a>(
     .padding(0)
     .style(move |_, _| button::Style {
         background: Some(background.into()),
+        border: iced::Border {
+            radius,
+            ..Default::default()
+        },
         ..Default::default()
     })
     .on_press(on_press);
