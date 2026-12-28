@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
@@ -6,6 +6,7 @@ use crate::app::Tessera;
 use crate::message::Message;
 use crate::model::Server;
 use crate::theme::*;
+use crate::ui::widgets::scroll;
 use crate::ui::widgets::{icon_button, mix, vline};
 use crate::ui::{icons, style};
 
@@ -40,7 +41,7 @@ pub fn view(app: &Tessera, shown: f32) -> Element<'_, Message> {
     }
 
     let panel = row![
-        container(scrollable(list))
+        container(scroll(list))
             .width(222.0)
             .height(Fill)
             .style(style::solid(BACKGROUND)),
