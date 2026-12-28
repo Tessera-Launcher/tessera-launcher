@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{button, column, container, row, text};
 use iced::{Center, Color, Element, Fill};
 use lighty_launcher::prelude::AppState;
 
@@ -8,6 +8,7 @@ use crate::theme::*;
 use crate::ui::pages::build::PAD;
 use crate::ui::style;
 use crate::ui::widgets::head;
+use crate::ui::widgets::scroll;
 
 fn section<'a>(title: &'a str, body: Element<'a, Message>) -> Element<'a, Message> {
     container(column![text(title).size(13.0).font(SEMIBOLD), body].spacing(12.0))
@@ -73,7 +74,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     .spacing(12.0)
     .max_width(720.0);
 
-    scrollable(container(content).width(Fill).padding(PAD))
+    scroll(container(content).width(Fill).padding(PAD))
         .height(Fill)
         .into()
 }
