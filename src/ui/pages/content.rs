@@ -8,7 +8,7 @@ use crate::message::{Message, Section};
 use crate::model::{Build, InstalledMod, Loader};
 use crate::theme::*;
 use crate::ui::widgets::{
-    downloads, empty, hover, icon, labelled, letters, mix, search, size, switch,
+    downloads, empty, hover, icon, labelled, logo, mix, search, size, switch,
 };
 use crate::ui::{icons, style};
 
@@ -71,17 +71,14 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     .spacing(6.0)
     .align_y(Center);
 
-    let body = if app.source == "CurseForge" {
-        empty(
+    let body = match app.section {
+        Section::Installed => installed(app, build),
+        Section::Catalog if app.source == "CurseForge" => empty(
             "CurseForge пока не подключён",
-            "Для него нужен отдельный API-ключ. Сейчас моды берутся с Modrinth.",
+            "Для него нужен отдельный API-ключ. Моды берутся с Modrinth.",
             None,
-        )
-    } else {
-        match app.section {
-            Section::Installed => installed(app, build),
-            Section::Catalog => catalog(app, build),
-        }
+        ),
+        Section::Catalog => catalog(app, build),
     };
     column![toolbar, body].spacing(12.0).into()
 }
@@ -196,6 +193,7 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 
 struct Card<'a> {
     key: Anim,
+    logo: Element<'a, Message>,
     hover: f32,
     name: &'a str,
     meta: String,
@@ -230,19 +228,15 @@ fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> Element<'a, M
     ]
     .spacing(6.0);
 
-    let body = container(
-        row![letters(data.name, 112.0), info]
-            .spacing(16.0)
-            .height(Fill),
-    )
-    .width(Fill)
-    .height(CARD_HEIGHT)
-    .padding([14.0, 16.0])
-    .style(style::boxed(
-        mix(CARD, CARD_HOVER, data.hover),
-        Color::TRANSPARENT,
-        12.0,
-    ));
+    let body = container(row![data.logo, info].spacing(16.0).height(Fill))
+        .width(Fill)
+        .height(CARD_HEIGHT)
+        .padding([14.0, 16.0])
+        .style(style::boxed(
+            mix(CARD, CARD_HOVER, data.hover),
+            Color::TRANSPARENT,
+            12.0,
+        ));
 
     let lifted = container(body).padding(iced::Padding {
         top: 1.0 - data.hover,
@@ -319,6 +313,13 @@ fn installed_card<'a>(
         Card {
             hover: app.anims.value(&key),
             key,
+            logo: logo(
+                app,
+                item.icon_url.as_deref(),
+                &item.name,
+                112.0,
+                if item.enabled { 1.0 } else { 0.45 },
+            ),
             name: &item.name,
             meta: meta.join(" · "),
             description: &item.description,
@@ -359,6 +360,7 @@ fn catalog_card<'a>(app: &'a Tessera, build: &'a Build, hit: &'a Hit) -> Element
         Card {
             hover: app.anims.value(&key),
             key,
+            logo: logo(app, hit.icon_url.as_deref(), &hit.title, 112.0, 1.0),
             name: &hit.title,
             meta: hit.author.clone(),
             description: &hit.description,
