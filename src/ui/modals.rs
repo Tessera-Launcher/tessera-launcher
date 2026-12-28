@@ -146,13 +146,23 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
                 Message::Form(Field::LoaderVersion(v))
             }),
             _ => input(
-                "например 0.16.10",
+                "версия загрузчика",
                 &form.loader_version,
                 |v| Message::Form(Field::LoaderVersion(v)),
                 Message::SaveBuild,
             ),
         }
     };
+
+    let loader_key = (form.loader, form.mc.clone());
+    let failed = (app.versions.game.is_empty() && app.versions.game_error.is_some())
+        || (form.loader != Loader::Vanilla
+            && app.versions.of(form.loader, &form.mc).is_none()
+            && app.versions.errors.contains_key(&loader_key));
+    let waiting = app.versions.game.is_empty()
+        || (form.loader != Loader::Vanilla
+            && form.loader_version.is_empty()
+            && app.versions.of(form.loader, &form.mc).is_none());
 
     let minecraft = if app.versions.game.is_empty() {
         input(
@@ -258,6 +268,27 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
             text("Сборка занята: сохранятся только название и группа.")
                 .size(11.0)
                 .color(DANGER),
+        );
+    } else if failed {
+        body = body.push(
+            row![
+                text("Список версий не загрузился. Проверьте интернет.")
+                    .size(11.0)
+                    .color(DANGER)
+                    .width(Fill),
+                button(text("Повторить").size(11.0).font(SEMIBOLD))
+                    .padding([3.0, 9.0])
+                    .style(style::primary)
+                    .on_press(Message::RetryVersions),
+            ]
+            .spacing(10.0)
+            .align_y(Center),
+        );
+    } else if waiting {
+        body = body.push(
+            text("Определяем последние версии…")
+                .size(11.0)
+                .color(TEXT_MUTED),
         );
     } else if let Some(error) = app.form_error(form) {
         body = body.push(text(error).size(11.0).color(DANGER));
