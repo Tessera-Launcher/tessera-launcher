@@ -21,6 +21,8 @@ pub struct Hit {
     pub author: String,
     pub description: String,
     pub downloads: u64,
+    #[serde(default)]
+    pub icon_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +39,8 @@ struct Project {
     downloads: u64,
     #[serde(default)]
     categories: Vec<String>,
+    #[serde(default)]
+    icon_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -238,6 +242,7 @@ async fn try_identify(
             continue;
         };
         let item = InstalledMod {
+            icon_url: Some(project.icon_url.clone().unwrap_or_default()),
             slug: project.slug.clone(),
             name: project.title.clone(),
             author: String::new(),
@@ -252,6 +257,22 @@ async fn try_identify(
         found.push((name, item));
     }
     Ok(found)
+}
+
+pub async fn icon_urls(slugs: Vec<String>) -> Vec<(String, String)> {
+    let Ok(client) = net::client() else {
+        return Vec::new();
+    };
+    let Ok(ids) = serde_json::to_string(&slugs) else {
+        return Vec::new();
+    };
+    let projects: Vec<Project> = get(&client, "/projects", &[("ids", ids)])
+        .await
+        .unwrap_or_default();
+    projects
+        .into_iter()
+        .map(|p| (p.slug, p.icon_url.unwrap_or_default()))
+        .collect()
 }
 
 pub async fn install(
@@ -292,6 +313,7 @@ pub async fn install(
         }
 
         result.push(InstalledMod {
+            icon_url: Some(project.icon_url.unwrap_or_default()),
             slug: project.slug,
             name: project.title,
             author: String::new(),
