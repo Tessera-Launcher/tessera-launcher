@@ -109,7 +109,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .height(Fill)
             .into(),
         Tab::Content => scrolled(content::view(app, build)),
-        Tab::Runtime => scrolled(runtime(build)),
+        Tab::Runtime => scrolled(runtime(app, build)),
     };
 
     column![
@@ -208,7 +208,7 @@ fn env_card<'a>(
         .into()
 }
 
-fn runtime<'a>(build: &'a Build) -> Element<'a, Message> {
+fn runtime<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let flags: Vec<String> = build
         .gc
         .jvm_flags()
@@ -228,8 +228,11 @@ fn runtime<'a>(build: &'a Build) -> Element<'a, Message> {
             env_card(
                 "Выделенная память",
                 "XMX",
-                format!("{} GB Xmx / 512 MB Xms", build.memory_gb),
-                "Меняется в настройках сборки".into(),
+                format!("{} GB Xmx / 512 MB Xms", app.memory.clamp(build.memory_gb)),
+                match app.memory.total {
+                    Some(total) => format!("В компьютере {total} GB памяти"),
+                    None => "Меняется в настройках сборки".into(),
+                },
                 edit("Настроить память"),
             ),
         ]
