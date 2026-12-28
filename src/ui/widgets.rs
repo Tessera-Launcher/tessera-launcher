@@ -22,6 +22,15 @@ pub fn picture<'a>(data: &'static [u8], size: f32) -> Svg<'a> {
     svg(svg::Handle::from_memory(data)).width(size).height(size)
 }
 
+pub fn head<'a>(handle: &image::Handle, size: f32) -> Element<'a, Message> {
+    image(handle.clone())
+        .width(size)
+        .height(size)
+        .filter_method(image::FilterMethod::Nearest)
+        .border_radius(size / 4.0)
+        .into()
+}
+
 pub fn line<'a>() -> Element<'a, Message> {
     container(Space::new())
         .width(Fill)
