@@ -139,8 +139,14 @@ pub struct Activity {
     pub warn: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Версия формата `launcher.json`.
+pub const VERSION: u32 = 2;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Library {
+    /// Меньше [`VERSION`] — в файле могли остаться тестовые данные.
+    #[serde(default)]
+    pub version: u32,
     #[serde(default)]
     pub activity: Vec<Activity>,
     pub builds: Vec<Build>,
@@ -156,149 +162,11 @@ impl Library {
         self.builds.iter().map(|b| b.id + 1).max().unwrap_or(1)
     }
 
-    /// Набор из макета для самого первого запуска.
-    /// Моды без файла скачаются с Modrinth перед запуском игры.
-    pub fn starter() -> Self {
-        let sample = |slug: &str,
-                      name: &str,
-                      author: &str,
-                      version: &str,
-                      size,
-                      downloads,
-                      description: &str,
-                      category: &str| {
-            InstalledMod {
-                categories: vec![category.into()],
-                slug: slug.into(),
-                name: name.into(),
-                author: author.into(),
-                description: description.into(),
-                version: version.into(),
-                size,
-                downloads,
-                file: None,
-                enabled: true,
-            }
-        };
-
-        let build = |id, name: &str, group: &str, loader: Loader, mc: &str, tab| Build {
-            id,
-            name: name.into(),
-            group: group.into(),
-            loader,
-            loader_version: loader.default_version(mc).into(),
-            mc: mc.into(),
-            memory_gb: 4,
-            gc: Gc::G1,
-            tab,
-            last_launch: None,
-            mods: Vec::new(),
-        };
-
-        let mut builds = vec![
-            build(
-                1,
-                "Fabric Opt",
-                "Оптимизация",
-                Loader::Fabric,
-                "1.21.4",
-                true,
-            ),
-            build(
-                2,
-                "NeoForge Tech",
-                "Технические",
-                Loader::NeoForge,
-                "1.21.1",
-                true,
-            ),
-            build(3, "Vanilla", "Основные", Loader::Vanilla, "1.21.4", true),
-            build(
-                4,
-                "Sky Horizon",
-                "Серверные",
-                Loader::Fabric,
-                "1.21.4",
-                false,
-            ),
-            build(
-                5,
-                "Vanilla Peaceful",
-                "Основные",
-                Loader::Fabric,
-                "1.21.4",
-                false,
-            ),
-            build(
-                6,
-                "Redstone Playground",
-                "Технические",
-                Loader::Vanilla,
-                "26.2",
-                false,
-            ),
-            build(7, "Cobblemon", "Основные", Loader::Fabric, "1.21.1", false),
-            build(8, "Wynncraft", "Серверные", Loader::Fabric, "1.21.1", false),
-        ];
-        builds[1].memory_gb = 6;
-        builds[4].memory_gb = 3;
-        builds[6].memory_gb = 6;
-        builds[6].loader_version = "0.16.2".into();
-        builds[7].loader_version = "0.16.2".into();
-        builds[0].mods = vec![
-            sample(
-                "fabric-api",
-                "Fabric API",
-                "FabricMC",
-                "0.115.0+1.21.4",
-                1_992_000,
-                88_000_000,
-                "Базовые API Fabric: без него не запустится большинство модов.",
-                "library",
-            ),
-            sample(
-                "sodium",
-                "Sodium",
-                "CaffeineMC",
-                "0.6.5+mc1.21.4",
-                1_887_000,
-                48_200_000,
-                "Оптимизация рендеринга: меньше лишних draw call'ов, стабильный frame time.",
-                "optimization",
-            ),
-            sample(
-                "lithium",
-                "Lithium",
-                "CaffeineMC",
-                "0.14.3+mc1.21.4",
-                626_000,
-                21_700_000,
-                "Оптимизация игровой логики и тиков без изменения поведения.",
-                "optimization",
-            ),
-        ];
-
-        let server = |address: &str, pinned, build| Server {
-            address: address.into(),
-            pinned,
-            build,
-        };
-
+    /// Пустая библиотека для первого запуска.
+    pub fn empty() -> Self {
         Self {
-            builds,
-            groups: ["Оптимизация", "Технические", "Основные", "Серверные"]
-                .map(String::from)
-                .to_vec(),
-            servers: vec![
-                server("example.com", true, 1),
-                server("mc.technodev.ru", true, 2),
-                server("sky.horizon.gg", false, 4),
-                server("vanilla.peaceful.lan", false, 5),
-                server("creative.pixels.ru", false, 3),
-                server("lab.tessera.dev", false, 2),
-            ],
-            client_id: String::new(),
-            activity: Vec::new(),
+            version: VERSION,
+            ..Self::default()
         }
     }
 }
