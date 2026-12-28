@@ -2,7 +2,7 @@ use iced::widget::{Space, button, column, container, pick_list, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
-use crate::app::{CATEGORIES, SORTS, SOURCES, Tessera};
+use crate::app::{CATEGORIES, SORTS, SOURCES, TAGS, Tessera};
 use crate::backend::modrinth::Hit;
 use crate::message::{Message, Section};
 use crate::model::{Build, InstalledMod, Loader};
@@ -13,6 +13,7 @@ use crate::ui::widgets::{
 use crate::ui::{icons, style};
 
 const COLUMNS: usize = 2;
+const FILTERS_WIDTH: f32 = 250.0;
 const CARD_HEIGHT: f32 = 148.0;
 
 pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
@@ -29,13 +30,6 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             ),
         );
     }
-
-    let available = app
-        .catalog
-        .hits
-        .iter()
-        .filter(|h| !build.mods.iter().any(|m| m.slug == h.slug))
-        .count();
 
     let section = |value: Section, label: &'a str, count: Option<usize>| {
         let active = app.section == value;
@@ -55,21 +49,19 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 
     let categories: Vec<&'static str> = CATEGORIES.iter().map(|c| c.0).collect();
     let sorts: Vec<&'static str> = SORTS.iter().map(|s| s.0).collect();
-    let toolbar = row![
+    let mut toolbar = row![
         section(Section::Installed, "Установленные", Some(build.mods.len())),
-        section(
-            Section::Catalog,
-            "Каталог",
-            (!app.catalog.hits.is_empty()).then_some(available),
-        ),
+        section(Section::Catalog, "Каталог", None),
         Space::new().width(Fill),
         search,
         dropdown(&SOURCES[..], app.source, Message::Source),
-        dropdown(categories, app.category, Message::Category),
-        dropdown(sorts, app.sort, Message::Sort),
     ]
     .spacing(6.0)
     .align_y(Center);
+    if app.section == Section::Installed {
+        toolbar = toolbar.push(dropdown(categories, app.category, Message::Category));
+    }
+    let toolbar = toolbar.push(dropdown(sorts, app.sort, Message::Sort));
 
     let body = match app.section {
         Section::Installed => installed(app, build),
@@ -169,6 +161,13 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             None,
         );
     }
+    let list = results(app, build);
+    row![container(list).width(Fill), filters(app)]
+        .spacing(12.0)
+        .into()
+}
+
+fn results<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     if let Some(error) = &app.catalog.error {
         return empty(
             "Каталог не загрузился",
@@ -185,17 +184,7 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     if app.catalog.loading {
         return empty("Загрузка каталога…", "Спрашиваем Modrinth.", None);
     }
-    let cards: Vec<Element<'a, Message>> = app
-        .catalog
-        .hits
-        .iter()
-        .filter(|h| !build.mods.iter().any(|m| m.slug == h.slug))
-        .map(|h| catalog_card(app, build, h))
-        .collect();
-    if cards.is_empty() {
-        return empty("Ничего не найдено", "Попробуйте другой запрос.", None);
-    }
-    column![
+    let mut content = column![
         text(format!(
             "Только моды для {} {}",
             build.loader.label(),
@@ -203,10 +192,132 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         ))
         .size(10.5)
         .color(TEXT_MUTED),
-        grid(cards),
     ]
-    .spacing(8.0)
+    .spacing(8.0);
+    if app.catalog.hits.is_empty() {
+        content = content.push(empty(
+            "Ничего не найдено",
+            "Измените запрос или фильтры.",
+            None,
+        ));
+    } else {
+        let mut cards = column![].spacing(12.0);
+        for hit in &app.catalog.hits {
+            cards = cards.push(catalog_card(app, build, hit));
+        }
+        content = content.push(cards);
+    }
+    if app.pages.len() > 1 || app.catalog.next.is_some() {
+        content = content.push(pager(app));
+    }
+    content.into()
+}
+
+fn pager<'a>(app: &'a Tessera) -> Element<'a, Message> {
+    let step = |label: &'static str, message: Option<Message>| {
+        let color = if message.is_some() { TEXT } else { TEXT_MUTED };
+        button(text(label).size(11.5).font(MEDIUM).color(color))
+            .padding([6.0, 14.0])
+            .style(style::filled(CARD, color))
+            .on_press_maybe(message)
+    };
+    let previous = (app.pages.len() > 1).then_some(Message::PreviousPage);
+    let next = app.catalog.next.map(|_| Message::NextPage);
+    container(
+        row![
+            step("← Назад", previous),
+            text(format!("Страница {}", app.pages.len()))
+                .size(11.5)
+                .color(TEXT_SECONDARY),
+            step("Вперёд →", next),
+        ]
+        .spacing(14.0)
+        .align_y(Center),
+    )
+    .center_x(Fill)
+    .padding([6.0, 0.0])
     .into()
+}
+
+fn chip<'a>(label: &'static str, selected: bool, message: Message) -> button::Button<'a, Message> {
+    button(text(label).size(10.5).font(MEDIUM))
+        .padding([5.0, 8.0])
+        .style(style::chip(selected))
+        .on_press(message)
+}
+
+fn framed<'a>(
+    content: impl Into<Element<'a, Message>>,
+    line: Color,
+) -> container::Container<'a, Message> {
+    container(content)
+        .padding(1.0)
+        .style(style::boxed(Color::TRANSPARENT, line, 9.0))
+}
+
+fn tag<'a>(app: &'a Tessera, slug: &'static str, label: &'static str) -> Element<'a, Message> {
+    let excluded = app.filters.exclude.contains(slug);
+    let ban = button(icon(
+        icons::BAN,
+        11.0,
+        if excluded { DANGER } else { TEXT_MUTED },
+    ))
+    .padding([6.0, 6.0])
+    .style(style::chip(excluded))
+    .on_press(Message::ExcludeCategory(slug));
+    framed(
+        row![
+            chip(
+                label,
+                app.filters.include.contains(slug),
+                Message::IncludeCategory(slug)
+            ),
+            ban
+        ]
+        .align_y(Center),
+        if excluded {
+            Color { a: 0.5, ..DANGER }
+        } else {
+            LINE_STRONG
+        },
+    )
+    .into()
+}
+
+fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
+    let title = |label: &'static str| text(label).size(12.0).font(BOLD);
+    let side = |label, selected, message| framed(chip(label, selected, message), LINE_STRONG);
+
+    let mut tags = row![].spacing(6.0);
+    for (slug, label) in TAGS {
+        tags = tags.push(tag(app, slug, label));
+    }
+
+    let mut content = column![
+        title("Окружение"),
+        row![
+            side("Клиент", app.filters.client, Message::ToggleClient),
+            side("Сервер", app.filters.server, Message::ToggleServer),
+        ]
+        .spacing(6.0),
+        Space::new().height(4.0),
+        title("Категории"),
+        tags.wrap().vertical_spacing(6.0),
+    ]
+    .spacing(8.0);
+    if !app.filters.is_empty() {
+        content = content.push(
+            button(text("Сбросить фильтры").size(10.5).color(TEXT_SECONDARY))
+                .padding([5.0, 8.0])
+                .style(style::chip(false))
+                .on_press(Message::ResetFilters),
+        );
+    }
+    container(content)
+        .width(FILTERS_WIDTH)
+        .padding(12.0)
+        .style(style::boxed(CARD, Color::TRANSPARENT, 12.0))
+        .into()
 }
 
 struct Card<'a> {
@@ -365,6 +476,8 @@ fn catalog_card<'a>(app: &'a Tessera, build: &'a Build, hit: &'a Hit) -> Element
         .spacing(5.0)
         .align_y(Center)
         .into()
+    } else if build.mods.iter().any(|m| m.slug == hit.slug) {
+        text("Установлен").size(11.0).color(TEXT_MUTED).into()
     } else {
         button(labelled(icons::DOWNLOAD, "Установить", TEXT))
             .padding([4.0, 10.0])
