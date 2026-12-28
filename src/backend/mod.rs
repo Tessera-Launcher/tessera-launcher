@@ -4,7 +4,10 @@ pub mod account;
 pub mod files;
 pub mod game;
 pub mod modrinth;
+pub mod net;
+pub mod ping;
 pub mod storage;
+pub mod versions;
 
 /// Открывает ссылку или папку системной программой.
 pub fn open(target: &str) -> std::io::Result<()> {
@@ -40,20 +43,4 @@ where
         }
     });
     receiver
-}
-
-/// Время подключения к порту сервера в миллисекундах; `None`, если не отвечает.
-/// SRV-записи не учитываются.
-pub async fn reachable(address: String) -> Option<u32> {
-    let target = if address.contains(':') {
-        address
-    } else {
-        format!("{address}:25565")
-    };
-    let started = std::time::Instant::now();
-    let connect = tokio::net::TcpStream::connect(target);
-    match tokio::time::timeout(std::time::Duration::from_secs(3), connect).await {
-        Ok(Ok(_)) => u32::try_from(started.elapsed().as_millis()).ok(),
-        _ => None,
-    }
 }
