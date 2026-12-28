@@ -13,7 +13,7 @@ use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
 use crate::backend::system::Memory;
-use crate::backend::{self, files, icons, storage, versions};
+use crate::backend::{self, files, icons, java, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
 use crate::{shape, ui};
@@ -50,6 +50,7 @@ pub struct Form {
     pub memory: u8,
     pub confirm_delete: bool,
     pub auto: bool,
+    pub latest: bool,
 }
 
 impl Form {
@@ -97,6 +98,8 @@ pub struct Run {
 pub struct Versions {
     pub game: Vec<String>,
     pub loaders: HashMap<(Loader, String), Vec<String>>,
+    pub game_error: Option<String>,
+    pub errors: HashMap<(Loader, String), String>,
 }
 
 impl Versions {
@@ -134,6 +137,7 @@ pub struct Tessera {
     pub servers_open: bool,
     pub online: HashMap<String, Option<Status>>,
     pub versions: Versions,
+    pub java: java::Installed,
     pub icons: HashMap<String, Option<image::Handle>>,
     asked_icons: HashSet<String>,
     pub memory: Memory,
@@ -210,6 +214,7 @@ impl Tessera {
             servers_open: false,
             online: HashMap::new(),
             versions: Versions::default(),
+            java: java::Installed::default(),
             icons: HashMap::new(),
             asked_icons: HashSet::new(),
             memory: Memory::detect(),
@@ -246,6 +251,7 @@ impl Tessera {
             Message::Auth(0, step)
         }));
         tasks.push(app.load_icons());
+        tasks.push(Task::perform(java::scan(), Message::JavaScanned));
         (app, Task::batch(tasks))
     }
 
@@ -1117,13 +1123,22 @@ impl Tessera {
                     return self.ping_servers();
                 }
             }
-            Message::GameVersions(result) => {
-                if let Ok(list) = result {
+            Message::GameVersions(result) => match result {
+                Ok(list) => {
                     self.versions.game = list;
+                    self.versions.game_error = None;
+                    if let Some(Modal::Build(form)) = &mut self.modal
+                        && form.latest
+                        && let Some(newest) = self.versions.game.first()
+                    {
+                        form.mc.clone_from(newest);
+                    }
+                    return self.load_versions();
                 }
-            }
-            Message::LoaderVersions(loader, mc, result) => {
-                if let Ok(list) = result {
+                Err(error) => self.versions.game_error = Some(error),
+            },
+            Message::LoaderVersions(loader, mc, result) => match result {
+                Ok(list) => {
                     if let Some(Modal::Build(form)) = &mut self.modal
                         && form.auto
                         && form.loader == loader
@@ -1132,9 +1147,19 @@ impl Tessera {
                     {
                         form.loader_version.clone_from(first);
                     }
+                    self.versions.errors.remove(&(loader, mc.clone()));
                     self.versions.loaders.insert((loader, mc), list);
                 }
+                Err(error) => {
+                    self.versions.errors.insert((loader, mc), error);
+                }
+            },
+            Message::RetryVersions => {
+                self.versions.game_error = None;
+                self.versions.errors.clear();
+                return self.load_versions();
             }
+            Message::JavaScanned(found) => self.java = found,
             Message::Identified(build, found) => self.identified(build, found),
             Message::IconUrls(build, found) => {
                 if let Some(build) = self.build_mut(build) {
@@ -1343,8 +1368,8 @@ impl Tessera {
                     id: None,
                     name: "Новая сборка".into(),
                     loader: Loader::Fabric,
-                    loader_version: Loader::Fabric.default_version("1.21.4").into(),
-                    mc: "1.21.4".into(),
+                    loader_version: String::new(),
+                    mc: self.versions.game.first().cloned().unwrap_or_default(),
                     group: self
                         .group
                         .clone()
@@ -1354,7 +1379,16 @@ impl Tessera {
                     memory: self.memory.recommended().min(4),
                     confirm_delete: false,
                     auto: true,
+                    latest: true,
                 }));
+                if let Some(Modal::Build(form)) = &mut self.modal {
+                    form.loader_version = self
+                        .versions
+                        .of(form.loader, &form.mc)
+                        .and_then(|list| list.first().cloned())
+                        .unwrap_or_default();
+                }
+                self.versions.errors.clear();
                 return self.load_versions();
             }
             Message::EditBuild(id) => {
@@ -1370,6 +1404,7 @@ impl Tessera {
                         memory: self.memory.clamp(b.memory_gb),
                         confirm_delete: false,
                         auto: false,
+                        latest: false,
                     })
                 });
                 return self.load_versions();
@@ -1389,6 +1424,7 @@ impl Tessera {
                             form.auto = false;
                         }
                         Field::Minecraft(mc) => {
+                            form.latest = false;
                             form.mc = mc.trim().into();
                             if java_major(&form.mc) < 17 {
                                 form.gc = Gc::G1;
@@ -1405,7 +1441,7 @@ impl Tessera {
                             .versions
                             .of(form.loader, &form.mc)
                             .and_then(|list| list.first().cloned())
-                            .unwrap_or_else(|| form.loader.default_version(&form.mc).into());
+                            .unwrap_or_default();
                     }
                 }
                 if reload {
@@ -1488,7 +1524,13 @@ impl Tessera {
                     self.notify(format!("Не удалось остановить игру: {error}"));
                 }
             }
-            Message::Game(build, event) => self.game_event(build, event),
+            Message::Game(build, event) => {
+                let started = matches!(event, GameEvent::Started(_));
+                self.game_event(build, event);
+                if started {
+                    return Task::perform(java::scan(), Message::JavaScanned);
+                }
+            }
 
             Message::Account => {
                 if self.account.is_some() {
