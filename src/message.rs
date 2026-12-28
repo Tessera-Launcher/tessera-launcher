@@ -44,6 +44,9 @@ pub enum Field {
 pub enum Message {
     // Окно
     WindowReady(Option<window::Id>),
+    WindowChanged(window::Id),
+    WindowMaximized(window::Id, bool),
+    WindowMode(window::Id, window::Mode),
     DragWindow,
     ResizeWindow(window::Direction),
     Minimize,
