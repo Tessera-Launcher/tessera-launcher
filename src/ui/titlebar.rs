@@ -94,7 +94,15 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     )
     .width(Fill)
     .height(HEIGHT)
-    .style(style::solid(CHROME))
+    // Верхние углы окна скругляет шапка.
+    .style(style::rounded(
+        CHROME,
+        iced::border::top(if app.window_full {
+            0.0
+        } else {
+            crate::ui::RADIUS
+        }),
+    ))
     .into()
 }
 
