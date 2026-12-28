@@ -3,8 +3,9 @@ use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
 use crate::app::Tessera;
+use crate::backend::java;
 use crate::message::{Message, Tab};
-use crate::model::{Build, java_major};
+use crate::model::Build;
 use crate::theme::*;
 use crate::ui::pages::{content, overview};
 use crate::ui::widgets::{badge, hover, icon_button, labelled, line, mix, pack_tile};
@@ -213,13 +214,21 @@ fn runtime<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         .map(|f| format!("-XX:{f}"))
         .collect();
     let edit = |label| Some((label, Message::EditBuild(build.id)));
+    let major = java::required(&build.mc);
+    let source = if app.java.system.contains_key(&major) {
+        "Найдена на этом компьютере"
+    } else if app.java.managed.contains(&major) {
+        "Установлена лаунчером"
+    } else {
+        "Не найдена, скачается при запуске (Temurin)"
+    };
     column![
         row![
             env_card(
                 "Java Runtime",
                 "AUTO",
-                format!("Java {} ({})", java_major(&build.mc), build.gc.label()),
-                "Temurin, скачивается лаунчером при первом запуске".into(),
+                format!("Java {major} ({})", build.gc.label()),
+                source.into(),
                 edit("Изменить Java"),
             ),
             env_card(
