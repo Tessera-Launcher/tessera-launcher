@@ -6,7 +6,7 @@ use crate::backend::account::AuthStep;
 use crate::backend::game::GameEvent;
 use crate::backend::icons::Picture;
 use crate::backend::java::Installed;
-use crate::backend::modrinth::Hit;
+use crate::backend::modrinth::Found;
 use crate::backend::ping::Status;
 use crate::model::{Gc, InstalledMod, Loader};
 
@@ -72,9 +72,16 @@ pub enum Message {
     Search(String),
     Source(&'static str),
     Category(&'static str),
+    IncludeCategory(&'static str),
+    ExcludeCategory(&'static str),
+    ToggleClient,
+    ToggleServer,
+    ResetFilters,
+    NextPage,
+    PreviousPage,
     Sort(&'static str),
     RunSearch(u64),
-    SearchDone(u64, Result<Vec<Hit>, String>),
+    SearchDone(u64, Result<Found, String>),
     Install(String),
     Installed(u64, Vec<String>, Result<Vec<InstalledMod>, String>),
     UpdatesFound(u64, Vec<(String, String)>),
