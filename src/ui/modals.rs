@@ -158,8 +158,10 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
     let failed = (app.versions.game.is_empty() && app.versions.game_error.is_some())
         || (form.loader != Loader::Vanilla
             && app.versions.of(form.loader, &form.mc).is_none()
-            && app.versions.errors.contains_key(&loader_key));
+            && app.versions.errors.contains_key(&loader_key))
+        || app.versions.unsupported.contains_key(&form.loader);
     let waiting = app.versions.game.is_empty()
+        || (form.loader != Loader::Vanilla && app.versions.games(form.loader).is_empty())
         || (form.loader != Loader::Vanilla
             && form.loader_version.is_empty()
             && app.versions.of(form.loader, &form.mc).is_none());
@@ -172,7 +174,7 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
             Message::SaveBuild,
         )
     } else {
-        choice(&app.versions.game, &form.mc, |v| {
+        choice(app.versions.games(form.loader), &form.mc, |v| {
             Message::Form(Field::Minecraft(v))
         })
     };
