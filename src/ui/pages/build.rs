@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, progress_bar, row, scrollable, text};
+use iced::widget::{Space, button, column, container, progress_bar, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
@@ -8,6 +8,7 @@ use crate::message::{Message, Tab};
 use crate::model::Build;
 use crate::theme::*;
 use crate::ui::pages::{content, overview};
+use crate::ui::widgets::scroll;
 use crate::ui::widgets::{badge, hover, icon_button, labelled, line, mix, pack_tile};
 use crate::ui::{icons, style};
 
@@ -106,7 +107,10 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .padding(padding(12.0))
             .height(Fill)
             .into(),
-        Tab::Content => scrolled(content::view(app, build)),
+        Tab::Content => container(content::view(app, build))
+            .padding(padding(12.0))
+            .height(Fill)
+            .into(),
         Tab::Runtime => scrolled(runtime(app, build)),
     };
 
@@ -132,8 +136,7 @@ fn padding(top: f32) -> iced::Padding {
 }
 
 fn scrolled<'a>(page: Element<'a, Message>) -> Element<'a, Message> {
-    scrollable(container(page).width(Fill).padding(padding(12.0)))
-        .id(crate::ui::PAGE_SCROLL)
+    scroll(container(page).width(Fill).padding(padding(12.0)))
         .height(Fill)
         .into()
 }
@@ -289,8 +292,7 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         );
     }
 
-    let mut content =
-        column![scrollable(list).width(Fill).height(Fill).anchor_bottom()].spacing(8.0);
+    let mut content = column![scroll(list).width(Fill).height(Fill).anchor_bottom()].spacing(8.0);
     if !empty {
         content = content.push(
             button(labelled(icons::COPY, "Скопировать лог", TEXT))
