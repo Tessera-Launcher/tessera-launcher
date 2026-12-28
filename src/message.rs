@@ -5,6 +5,7 @@ use crate::anim::Anim;
 use crate::backend::account::AuthStep;
 use crate::backend::game::GameEvent;
 use crate::backend::icons::Picture;
+use crate::backend::java::Installed;
 use crate::backend::modrinth::Hit;
 use crate::backend::ping::Status;
 use crate::model::{Gc, InstalledMod, Loader};
@@ -97,6 +98,8 @@ pub enum Message {
     LoaderVersions(Loader, String, Result<Vec<String>, String>),
     Identified(u64, Vec<(String, InstalledMod)>),
     IconUrls(u64, Vec<(String, String)>),
+    RetryVersions,
+    JavaScanned(Installed),
     IconLoaded(String, Option<Picture>),
 
     NewServer,
