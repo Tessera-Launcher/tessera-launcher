@@ -223,9 +223,10 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
                 "Группа",
                 pick_list(
                     app.library.groups.as_slice(),
-                    Some(form.group.clone()),
+                    (!form.group.is_empty()).then(|| form.group.clone()),
                     |g| Message::Form(Field::Group(g)),
                 )
+                .placeholder("Без группы")
                 .width(Fill)
                 .text_size(12.0)
                 .padding(9.0)
