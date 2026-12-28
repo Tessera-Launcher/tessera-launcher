@@ -285,7 +285,9 @@ fn installed_card<'a>(
     if !item.author.is_empty() {
         meta.push(&item.author);
     }
-    if item.version.is_empty() {
+    if crate::backend::files::is_local(&item.slug) {
+        meta.push("версия неизвестна");
+    } else if item.version.is_empty() {
         meta.push("версия подберётся при запуске");
     } else {
         meta.push(&item.version);
@@ -324,11 +326,15 @@ fn installed_card<'a>(
             name: &item.name,
             meta: meta.join(" · "),
             description: &item.description,
-            stats: format!(
-                "{} · ↓ {} · Modrinth",
-                size(item.size),
-                downloads(item.downloads)
-            ),
+            stats: if crate::backend::files::is_local(&item.slug) {
+                format!("{} · локальный файл", size(item.size))
+            } else {
+                format!(
+                    "{} · ↓ {} · Modrinth",
+                    size(item.size),
+                    downloads(item.downloads)
+                )
+            },
             dimmed: !item.enabled,
         },
         actions,
