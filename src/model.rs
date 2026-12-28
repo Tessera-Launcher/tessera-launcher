@@ -69,6 +69,8 @@ pub fn java_major(mc: &str) -> u8 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstalledMod {
+    #[serde(default)]
+    pub icon_url: Option<String>,
     pub slug: String,
     pub name: String,
     pub author: String,
