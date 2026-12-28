@@ -165,6 +165,12 @@ pub struct Tessera {
     pub run: Option<Run>,
     pub logs: HashMap<u64, VecDeque<String>>,
 
+    /// Развёрнуто во весь экран или в полноэкранном режиме.
+    pub window_full: bool,
+    window_maximized: bool,
+    window_mode: window::Mode,
+    /// Менять размер можно только в обычном режиме окна.
+    window_resizable: bool,
     window: Option<window::Id>,
 }
 
@@ -234,6 +240,10 @@ impl Tessera {
             after_login: None,
             run: None,
             logs: HashMap::new(),
+            window_full: false,
+            window_maximized: false,
+            window_mode: window::Mode::Windowed,
+            window_resizable: true,
             window: None,
         };
         if let Some(warning) = warning {
@@ -264,6 +274,12 @@ impl Tessera {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
+        let window_events = window::events().filter_map(|(id, event)| match event {
+            window::Event::Opened { .. } | window::Event::Resized(_) => {
+                Some(Message::WindowChanged(id))
+            }
+            _ => None,
+        });
         let escape = keyboard::listen().filter_map(|event| match event {
             keyboard::Event::KeyPressed {
                 key: Key::Named(Named::Escape),
@@ -281,7 +297,24 @@ impl Tessera {
         } else {
             Subscription::none()
         };
-        Subscription::batch([escape, tick, frames])
+        Subscription::batch([window_events, escape, tick, frames])
+    }
+
+    /// Узнаёт текущее состояние окна: развёрнуто ли оно и полноэкранно ли.
+    fn sync_window(id: window::Id) -> Task<Message> {
+        Task::batch([
+            window::is_maximized(id).map(move |maximized| Message::WindowMaximized(id, maximized)),
+            window::mode(id).map(move |mode| Message::WindowMode(id, mode)),
+        ])
+    }
+
+    /// В полноэкранном/развёрнутом режиме окно не меняет размер.
+    fn apply_window_mode(&mut self, id: window::Id) -> Task<Message> {
+        if self.window_resizable == self.window_full {
+            self.window_resizable = !self.window_full;
+            return window::set_resizable(id, !self.window_full);
+        }
+        Task::none()
     }
 
     pub fn build(&self, id: u64) -> Option<&Build> {
@@ -938,7 +971,21 @@ impl Tessera {
 
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::WindowReady(id) => self.window = id,
+            Message::WindowReady(id) => {
+                self.window = id;
+                return id.map_or(Task::none(), Self::sync_window);
+            }
+            Message::WindowChanged(id) => return Self::sync_window(id),
+            Message::WindowMaximized(id, maximized) => {
+                self.window_maximized = maximized;
+                self.window_full = maximized || self.window_mode == window::Mode::Fullscreen;
+                return self.apply_window_mode(id);
+            }
+            Message::WindowMode(id, mode) => {
+                self.window_mode = mode;
+                self.window_full = self.window_maximized || mode == window::Mode::Fullscreen;
+                return self.apply_window_mode(id);
+            }
             Message::DragWindow => {
                 if let Some(id) = self.window {
                     return window::drag(id);
@@ -956,7 +1003,7 @@ impl Tessera {
             }
             Message::ToggleMaximize => {
                 if let Some(id) = self.window {
-                    return window::toggle_maximize(id);
+                    return Task::batch([window::toggle_maximize(id), Self::sync_window(id)]);
                 }
             }
             Message::Close => return iced::exit(),
