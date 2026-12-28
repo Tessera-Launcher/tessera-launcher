@@ -42,11 +42,9 @@ pub enum Field {
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    // Окно
     WindowReady(Option<window::Id>),
     WindowChanged(window::Id),
-    WindowMaximized(window::Id, bool),
-    WindowMode(window::Id, window::Mode),
+    WindowState(window::Id, bool),
     WindowPosition(Option<Point>),
     MonitorSize(window::Id, Option<Size>),
     DragWindow,
@@ -57,7 +55,6 @@ pub enum Message {
     Escape,
     Tick,
 
-    // Навигация
     Open(Page),
     OpenTab(u64),
     ShowBuild(u64),
@@ -69,7 +66,6 @@ pub enum Message {
     ToggleServers,
     ToggleNotifications,
 
-    // Контент сборки
     Section(Section),
     Search(String),
     Source(&'static str),
@@ -83,14 +79,12 @@ pub enum Message {
     ToggleMod(String),
     DeleteMod(String),
 
-    // Все сборки
     Group(Option<String>),
     LibrarySearch(String),
     NewGroup,
     GroupName(String),
     SaveGroup,
 
-    // Окно настроек сборки
     NewBuild,
     EditBuild(u64),
     Form(Field),
@@ -98,12 +92,10 @@ pub enum Message {
     DeleteBuild,
     CloseModal,
 
-    // Версии и файлы модов
     GameVersions(Result<Vec<String>, String>),
     LoaderVersions(Loader, String, Result<Vec<String>, String>),
     Identified(u64, Vec<(String, InstalledMod)>),
 
-    // Серверы
     NewServer,
     ServerAddress(String),
     ServerBuild(String),
@@ -111,14 +103,12 @@ pub enum Message {
     Pinged(String, Option<Status>),
     RemoveServer(String),
 
-    // Игра
     Play(u64),
     Join(String),
     Stop,
     Stopped(Result<(), String>),
     Game(u64, GameEvent),
 
-    // Аккаунт и настройки лаунчера
     Account,
     SignIn,
     SignOut,

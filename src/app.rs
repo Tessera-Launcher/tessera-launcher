@@ -1,5 +1,3 @@
-//! Состояние приложения и реакция на события.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -17,7 +15,7 @@ use crate::backend::system::Memory;
 use crate::backend::{self, files, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
-use crate::ui;
+use crate::{shape, ui};
 
 pub const ALL_SOURCES: &str = "Источник: Все";
 pub const SOURCES: [&str; 3] = [ALL_SOURCES, "Modrinth", "CurseForge"];
@@ -40,10 +38,8 @@ pub const SORTS: [(&str, &str); 3] = [
 
 const LOG_LIMIT: usize = 500;
 
-/// Форма окна «Настройки сборки».
 #[derive(Debug, Clone)]
 pub struct Form {
-    /// `None` — создаётся новая сборка.
     pub id: Option<u64>,
     pub name: String,
     pub loader: Loader,
@@ -53,13 +49,11 @@ pub struct Form {
     pub gc: Gc,
     pub memory: u8,
     pub confirm_delete: bool,
-    /// Версию загрузчика подставили сами: список может её уточнить.
     pub auto: bool,
 }
 
 impl Form {
     pub fn error(&self) -> Option<&'static str> {
-        // Эти значения попадают в адреса запросов и имена файлов.
         let plain = |v: &str| {
             !v.is_empty()
                 && v.chars()
@@ -92,7 +86,6 @@ pub enum Auth {
     Error(String),
 }
 
-/// Идущий запуск или работающая игра.
 pub struct Run {
     pub request: game::Request,
     pub pid: Option<u32>,
@@ -100,11 +93,9 @@ pub struct Run {
     pub progress: Option<f32>,
 }
 
-/// Списки версий, полученные из сети.
 #[derive(Default)]
 pub struct Versions {
     pub game: Vec<String>,
-    /// Пустой список значит, что для этой версии игры загрузчика нет.
     pub loaders: HashMap<(Loader, String), Vec<String>>,
 }
 
@@ -141,36 +132,26 @@ pub struct Tessera {
     pub library_search: String,
 
     pub servers_open: bool,
-    /// Доступность серверов по последней проверке.
     pub online: HashMap<String, Option<Status>>,
     pub versions: Versions,
-    /// Память компьютера: от неё зависят пределы для сборок.
     pub memory: Memory,
     pub anims: Animations,
 
-    /// Уведомления, новые в конце.
     pub notifications: Vec<String>,
     pub unread: usize,
     pub notifications_open: bool,
-    /// Всплывающая подсказка и сколько тиков её показывать.
     pub toast: Option<(String, u32)>,
 
     pub modal: Option<Modal>,
     pub account: Option<Box<UserProfile>>,
     pub auth: Auth,
     auth_generation: u64,
-    /// Что запустить сразу после входа.
     after_login: Option<(u64, Option<String>)>,
 
     pub run: Option<Run>,
     pub logs: HashMap<u64, VecDeque<String>>,
 
-    /// Развёрнуто во весь экран или в полноэкранном режиме.
     pub window_full: bool,
-    window_maximized: bool,
-    window_mode: window::Mode,
-    /// Менять размер можно только в обычном режиме окна.
-    window_resizable: bool,
     window_position: Option<Point>,
     window: Option<window::Id>,
 }
@@ -181,7 +162,6 @@ pub fn set_offset(offset: time::UtcOffset) {
     let _ = OFFSET.set(offset);
 }
 
-/// Местное время «ЧЧ:ММ».
 pub fn clock(time: u64) -> String {
     let offset = OFFSET.get().copied().unwrap_or(time::UtcOffset::UTC);
     time::OffsetDateTime::from_unix_timestamp(time as i64).map_or_else(
@@ -242,9 +222,6 @@ impl Tessera {
             run: None,
             logs: HashMap::new(),
             window_full: false,
-            window_maximized: false,
-            window_mode: window::Mode::Windowed,
-            window_resizable: true,
             window_position: None,
             window: None,
         };
@@ -302,28 +279,26 @@ impl Tessera {
         Subscription::batch([window_events, escape, tick, frames])
     }
 
-    /// Узнаёт текущее состояние окна: развёрнуто ли оно и полноэкранно ли.
     fn sync_window(id: window::Id) -> Task<Message> {
-        Task::batch([
-            window::is_maximized(id).map(move |maximized| Message::WindowMaximized(id, maximized)),
-            window::mode(id).map(move |mode| Message::WindowMode(id, mode)),
-        ])
+        window::is_maximized(id).then(move |maximized| {
+            window::mode(id).map(move |mode| {
+                Message::WindowState(id, maximized || mode == window::Mode::Fullscreen)
+            })
+        })
     }
 
-    /// Сначала position, затем size монитора: по ним выравниваем отступы.
+    pub fn radius(&self) -> f32 {
+        if cfg!(windows) || self.window_full {
+            0.0
+        } else {
+            ui::RADIUS
+        }
+    }
+
     fn fit_window(id: window::Id) -> Task<Message> {
         window::position(id)
             .map(Message::WindowPosition)
             .chain(window::monitor_size(id).map(move |size| Message::MonitorSize(id, size)))
-    }
-
-    /// В полноэкранном/развёрнутом режиме окно не меняет размер.
-    fn apply_window_mode(&mut self, id: window::Id) -> Task<Message> {
-        if self.window_resizable == self.window_full {
-            self.window_resizable = !self.window_full;
-            return window::set_resizable(id, !self.window_full);
-        }
-        Task::none()
     }
 
     pub fn build(&self, id: u64) -> Option<&Build> {
@@ -365,11 +340,9 @@ impl Tessera {
         }
     }
 
-    /// Запись в «Недавних действиях».
     fn record(&mut self, text: &str, subject: impl Into<String>, warn: bool) {
         let subject = subject.into();
         let list = &mut self.library.activity;
-        // Повторная проверка обновлений не должна забивать список.
         if warn && list.iter().any(|a| a.warn && a.subject == subject) {
             return;
         }
@@ -411,11 +384,7 @@ impl Tessera {
         Task::batch([sync, self.check_updates()])
     }
 
-    /// Приводит список модов в соответствие с папкой mods: пользователь мог
-    /// добавить, удалить или переименовать jar вручную.
-    /// `identify_all` — заново поискать на Modrinth и старые незнакомые файлы.
     fn sync_mods(&mut self, id: u64, identify_all: bool) -> Task<Message> {
-        // Во время установки файлы ещё не записаны в список.
         if self.is_running(id) || self.is_installing(id) {
             return Task::none();
         }
@@ -445,7 +414,6 @@ impl Tessera {
                 None => {
                     changed = true;
                     item.file = None;
-                    // Незнакомый файл скачать неоткуда.
                     !files::is_local(&item.slug)
                 }
             }
@@ -489,7 +457,6 @@ impl Tessera {
         })
     }
 
-    /// Заменяет незнакомые файлы найденными на Modrinth проектами.
     fn identified(&mut self, id: u64, found: Vec<(String, InstalledMod)>) {
         if self.is_running(id) || self.is_installing(id) {
             return;
@@ -504,13 +471,11 @@ impl Tessera {
             };
             item.enabled = build.mods[at].enabled;
             match build.mods.iter().position(|m| m.slug == item.slug) {
-                // Мод уже был в списке, но ждал скачивания.
                 Some(same) if build.mods[same].file.is_none() => {
                     item.author.clone_from(&build.mods[same].author);
                     build.mods[same] = item;
                     build.mods.remove(at);
                 }
-                // Вторая копия того же мода: оставляем видимой как файл.
                 Some(_) => {}
                 None => build.mods[at] = item,
             }
@@ -519,7 +484,6 @@ impl Tessera {
         self.anims.appear(Anim::Page);
     }
 
-    /// Список версий загрузчика для формы, если его ещё не спрашивали.
     fn load_versions(&self) -> Task<Message> {
         let Some(Modal::Build(form)) = &self.modal else {
             return Task::none();
@@ -529,7 +493,6 @@ impl Tessera {
             tasks.push(Task::perform(versions::minecraft(), Message::GameVersions));
         }
         let (loader, mc) = (form.loader, form.mc.clone());
-        // При ручном вводе не спрашиваем по каждой набранной букве.
         let complete = self.versions.game.is_empty() || self.versions.game.contains(&mc);
         if loader != Loader::Vanilla
             && complete
@@ -586,7 +549,6 @@ impl Tessera {
         }))
     }
 
-    /// Запрашивает каталог заново, при наборе текста — с паузой.
     fn refresh_catalog(&mut self, delay: bool) -> Task<Message> {
         if self.section != Section::Catalog {
             return Task::none();
@@ -622,7 +584,6 @@ impl Tessera {
         )
     }
 
-    /// Записывает скачанные моды в сборку, убирая старые jar после обновления.
     fn merge(&mut self, build: u64, downloaded: Vec<InstalledMod>) {
         let dir = files::mods_dir(build);
         let authors: HashMap<String, String> = self
@@ -640,7 +601,6 @@ impl Tessera {
             let Some(target) = self.build_mut(build) else {
                 return;
             };
-            // Тот же файл мог значиться как добавленный вручную.
             target
                 .mods
                 .retain(|m| !files::is_local(&m.slug) || m.file != item.file);
@@ -661,7 +621,6 @@ impl Tessera {
                 }
                 None => target.mods.push(item),
             }
-            // Выключенный мод должен остаться выключенным и на диске.
             if let Some(saved) = target.mods.iter().find(|m| m.slug == slug)
                 && !saved.enabled
                 && let Some(file) = &saved.file
@@ -690,13 +649,11 @@ impl Tessera {
             self.notify("Дождитесь окончания установки модов");
             return Task::none();
         }
-        // Вдруг файлы модов удалили руками: тогда скачаем заново.
         let sync = self.sync_mods(build, false);
         let Some(found) = self.build(build) else {
             return Task::none();
         };
         let mut request = game::Request::new(found, server, self.client_id());
-        // Настройки могли перенести с компьютера, где памяти больше.
         request.memory_gb = self.memory.clamp(request.memory_gb);
         let missing: Vec<String> = found
             .mods
@@ -792,7 +749,6 @@ impl Tessera {
 
         match form.id {
             None => {
-                // Папка убранной сборки могла остаться на диске: её не занимаем.
                 let mut id = self.library.next_id();
                 while files::instance_dir(id).exists() {
                     id += 1;
@@ -827,10 +783,8 @@ impl Tessera {
                         build.memory_gb = form.memory;
                         build.gc = form.gc;
                         if incompatible {
-                            // Старые jar не подходят: подберём новые перед запуском.
                             for item in &mut build.mods {
                                 if files::is_local(&item.slug) {
-                                    // Чужой файл не удаляем, только выключаем.
                                     if let Some(file) = &item.file {
                                         match files::set_enabled(&files::mods_dir(id), file, false)
                                         {
@@ -874,7 +828,6 @@ impl Tessera {
         let Some(id) = form.id else {
             return;
         };
-        // Первое нажатие только спрашивает подтверждение.
         if !form.confirm_delete {
             form.confirm_delete = true;
             return;
@@ -938,7 +891,6 @@ impl Tessera {
         }
     }
 
-    /// Обрабатывает событие и запускает переходы для того, что изменилось.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let view = (self.page, self.current, self.tab, self.section);
         let had_modal = self.modal.is_some();
@@ -988,7 +940,6 @@ impl Tessera {
             }
             Message::WindowPosition(position) => self.window_position = position,
             Message::MonitorSize(id, Some(monitor)) => {
-                // Одинаковый отступ от всех краёв экрана.
                 const MARGIN: f32 = 28.0;
                 let scale = crate::UI_SCALE;
                 let min = Size::new(
@@ -999,7 +950,6 @@ impl Tessera {
                     (monitor.width - 2.0 * MARGIN).max(min.width),
                     (monitor.height - 2.0 * MARGIN).max(min.height),
                 );
-                // Сохраняем центр окна при подгонке под экран.
                 let initial = crate::INITIAL_SIZE;
                 let monitor_os = Size::new(monitor.width * scale, monitor.height * scale);
                 let old_pos = self.window_position.unwrap_or(Point::new(
@@ -1018,15 +968,9 @@ impl Tessera {
             }
             Message::MonitorSize(_, None) => {}
             Message::WindowChanged(id) => return Self::sync_window(id),
-            Message::WindowMaximized(id, maximized) => {
-                self.window_maximized = maximized;
-                self.window_full = maximized || self.window_mode == window::Mode::Fullscreen;
-                return self.apply_window_mode(id);
-            }
-            Message::WindowMode(id, mode) => {
-                self.window_mode = mode;
-                self.window_full = self.window_maximized || mode == window::Mode::Fullscreen;
-                return self.apply_window_mode(id);
+            Message::WindowState(id, full) => {
+                self.window_full = full;
+                return window::run(id, move |handle| shape::apply(handle, !full)).discard();
             }
             Message::DragWindow => {
                 if let Some(id) = self.window {
@@ -1034,7 +978,9 @@ impl Tessera {
                 }
             }
             Message::ResizeWindow(direction) => {
-                if let Some(id) = self.window {
+                if let Some(id) = self.window
+                    && !self.window_full
+                {
                     return window::drag_resize(id, direction);
                 }
             }
@@ -1045,7 +991,7 @@ impl Tessera {
             }
             Message::ToggleMaximize => {
                 if let Some(id) = self.window {
-                    return Task::batch([window::toggle_maximize(id), Self::sync_window(id)]);
+                    return window::toggle_maximize(id);
                 }
             }
             Message::Close => return iced::exit(),
@@ -1077,7 +1023,6 @@ impl Tessera {
                 return self.open_tab(id);
             }
             Message::Hover(key, on) => self.anims.set(key, on),
-            // Кадр нужен только для перерисовки.
             Message::Frame => {}
             Message::UpdateAll => {
                 let Some(id) = self.current else {
@@ -1133,7 +1078,6 @@ impl Tessera {
                 }
             }
             Message::GameVersions(result) => {
-                // Без сети остаётся ручной ввод версии.
                 if let Ok(list) = result {
                     self.versions.game = list;
                 }
@@ -1225,7 +1169,6 @@ impl Tessera {
                 for slug in &requested {
                     self.installing.remove(&(build, slug.clone()));
                 }
-                // Это могла быть докачка перед запуском игры.
                 let launching = self
                     .run
                     .as_ref()
@@ -1508,7 +1451,6 @@ impl Tessera {
                 self.auth_generation += 1;
             }
             Message::Auth(generation, step) => {
-                // Ответ отменённой попытки входа нам уже не нужен.
                 if generation != self.auth_generation {
                     return Task::none();
                 }
