@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use lighty_launcher::prelude::AppState;
+use sha2::{Digest, Sha512};
 
 /// Имя сборки для lighty: от него зависит папка игры.
 pub fn instance_name(build: u64) -> String {
@@ -55,6 +56,61 @@ pub fn remove(dir: &Path, file: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Метка мода, добавленного руками и не найденного на Modrinth.
+pub const LOCAL: &str = "file:";
+
+pub fn is_local(slug: &str) -> bool {
+    slug.starts_with(LOCAL)
+}
+
+/// Jar-файлы папки mods: имя без `.disabled` и включён ли мод.
+pub fn scan(dir: &Path) -> io::Result<Vec<(String, bool)>> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut found: Vec<(String, bool)> = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if !entry.path().is_file() {
+            continue;
+        }
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let (name, enabled) = match name.strip_suffix(".disabled") {
+            Some(base) => (base.to_string(), false),
+            None => (name, true),
+        };
+        if !safe_file_name(&name) {
+            continue;
+        }
+        match found.iter_mut().find(|f| f.0 == name) {
+            Some(same) => same.1 |= enabled,
+            None => found.push((name, enabled)),
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// Содержимое мода, включённого или выключенного.
+pub async fn read(dir: &Path, file: &str) -> Option<Vec<u8>> {
+    let on = dir.join(file);
+    match tokio::fs::read(&on).await {
+        Ok(bytes) => Some(bytes),
+        Err(_) => tokio::fs::read(disabled(&on)).await.ok(),
+    }
+}
+
+pub fn sha512(bytes: &[u8]) -> String {
+    Sha512::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,6 +127,21 @@ mod tests {
         assert!(dir.join("a.jar").exists());
         remove(&dir, "a.jar").unwrap();
         assert!(!dir.join("a.jar").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn scans_mods_folder() {
+        let dir = std::env::temp_dir().join(format!("tessera-scan-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["b.jar", "a.jar.disabled", "c.jar.part", "readme.txt"] {
+            fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert_eq!(
+            scan(&dir).unwrap(),
+            [("a.jar".to_string(), false), ("b.jar".to_string(), true)]
+        );
+        assert!(scan(&dir.join("missing")).unwrap().is_empty());
         fs::remove_dir_all(dir).unwrap();
     }
 
