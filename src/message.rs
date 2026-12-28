@@ -1,4 +1,4 @@
-use iced::window;
+use iced::{Point, Size, window};
 
 use crate::anim::Anim;
 
@@ -47,6 +47,8 @@ pub enum Message {
     WindowChanged(window::Id),
     WindowMaximized(window::Id, bool),
     WindowMode(window::Id, window::Mode),
+    WindowPosition(Option<Point>),
+    MonitorSize(window::Id, Option<Size>),
     DragWindow,
     ResizeWindow(window::Direction),
     Minimize,
