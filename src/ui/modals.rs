@@ -78,6 +78,22 @@ fn input<'a>(
         .into()
 }
 
+fn choice<'a>(
+    options: &'a [String],
+    selected: &str,
+    change: impl Fn(String) -> Message + 'a,
+) -> Element<'a, Message> {
+    let selected = (!selected.is_empty()).then(|| selected.to_string());
+    pick_list(options, selected, change)
+        .width(Fill)
+        .text_size(12.0)
+        .padding(9.0)
+        .menu_height(Length::Fixed(220.0))
+        .style(style::select)
+        .menu_style(style::options)
+        .into()
+}
+
 fn buttons<'a>(
     left: Option<Element<'a, Message>>,
     confirm: &'a str,
@@ -120,7 +136,8 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
         );
     }
 
-    let version = if form.loader == Loader::Vanilla {
+    // Списки приходят из сети; без неё версию можно ввести руками.
+    let version: Element<'a, Message> = if form.loader == Loader::Vanilla {
         input(
             "не нужна",
             "",
@@ -128,12 +145,30 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
             Message::SaveBuild,
         )
     } else {
+        match app.versions.of(form.loader, &form.mc) {
+            Some(list) if !list.is_empty() => choice(list, &form.loader_version, |v| {
+                Message::Form(Field::LoaderVersion(v))
+            }),
+            _ => input(
+                "например 0.16.10",
+                &form.loader_version,
+                |v| Message::Form(Field::LoaderVersion(v)),
+                Message::SaveBuild,
+            ),
+        }
+    };
+
+    let minecraft = if app.versions.game.is_empty() {
         input(
-            "например 0.16.10",
-            &form.loader_version,
-            |v| Message::Form(Field::LoaderVersion(v)),
+            "например 1.21.4",
+            &form.mc,
+            |v| Message::Form(Field::Minecraft(v)),
             Message::SaveBuild,
         )
+    } else {
+        choice(&app.versions.game, &form.mc, |v| {
+            Message::Form(Field::Minecraft(v))
+        })
     };
 
     let major = java_major(&form.mc);
@@ -180,15 +215,7 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
         field("Ядро / Загрузчик API", loaders),
         row![
             field("Версия загрузчика / API", version),
-            field(
-                "Версия Minecraft",
-                input(
-                    "например 1.21.4",
-                    &form.mc,
-                    |v| Message::Form(Field::Minecraft(v)),
-                    Message::SaveBuild
-                ),
-            ),
+            field("Версия Minecraft", minecraft),
         ]
         .spacing(10.0),
         row![
@@ -228,7 +255,7 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
                 .size(11.0)
                 .color(DANGER),
         );
-    } else if let Some(error) = form.error() {
+    } else if let Some(error) = app.form_error(form) {
         body = body.push(text(error).size(11.0).color(DANGER));
     }
 
@@ -256,7 +283,7 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
         buttons(
             delete,
             "Сохранить",
-            form.error().is_none().then_some(Message::SaveBuild),
+            app.form_error(form).is_none().then_some(Message::SaveBuild),
         ),
     )
 }
