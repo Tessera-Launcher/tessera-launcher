@@ -6097,6 +6097,7 @@ dependencies = [
  "anyhow",
  "crossterm",
  "iced",
+ "image",
  "keyring",
  "lighty-launcher",
  "ratatui",
