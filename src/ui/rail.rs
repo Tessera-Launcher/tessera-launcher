@@ -133,6 +133,14 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     container(content)
         .width(WIDTH)
         .height(Fill)
-        .style(style::solid(RAIL))
+        // Левый нижний угол окна скругляет боковая панель.
+        .style(style::rounded(
+            RAIL,
+            iced::border::Radius::default().bottom_left(if app.window_full {
+                0.0
+            } else {
+                crate::ui::RADIUS
+            }),
+        ))
         .into()
 }
