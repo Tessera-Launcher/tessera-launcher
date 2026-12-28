@@ -1,9 +1,10 @@
 use iced::widget::{
-    Button, Space, Svg, button, column, container, mouse_area, row, svg, text, text_input,
+    Button, Space, Svg, button, column, container, image, mouse_area, row, svg, text, text_input,
 };
 use iced::{Center, Color, Element, Fill, Gradient, Length, gradient};
 
 use crate::anim::Anim;
+use crate::app::Tessera;
 
 use crate::message::Message;
 use crate::model::{Build, Loader};
@@ -133,6 +134,25 @@ pub fn build_tile<'a>(build: &Build) -> Element<'a, Message> {
         shade,
         10.0,
     )
+}
+
+pub fn logo<'a>(
+    app: &'a Tessera,
+    url: Option<&str>,
+    name: &str,
+    size: f32,
+    opacity: f32,
+) -> Element<'a, Message> {
+    match url.and_then(|url| app.icons.get(url)?.as_ref()) {
+        Some(handle) => image(handle.clone())
+            .width(size)
+            .height(size)
+            .content_fit(iced::ContentFit::Cover)
+            .border_radius(if size > 60.0 { 16.0 } else { 7.0 })
+            .opacity(opacity)
+            .into(),
+        None => letters(name, size),
+    }
 }
 
 pub fn letters<'a>(name: &str, size: f32) -> Element<'a, Message> {
