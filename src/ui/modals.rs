@@ -177,6 +177,13 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
         javas.push(Java(major, Gc::Z));
     }
 
+    let hint = match app.memory.total {
+        Some(total) => format!(
+            "В компьютере {total} GB · советуем {} GB",
+            app.memory.recommended()
+        ),
+        None => "Объём памяти компьютера определить не удалось".into(),
+    };
     let memory = column![
         row![
             text("Выделенная память (Xmx)")
@@ -186,19 +193,19 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
             badge(format!("{} GB", form.memory)),
         ]
         .align_y(Center),
-        slider(1..=16_u8, form.memory, |v| Message::Form(Field::Memory(v)))
-            .style(style::memory_slider),
+        slider(1..=app.memory.max(), form.memory, |v| {
+            Message::Form(Field::Memory(v))
+        })
+        .style(style::memory_slider),
         row![
             text("1G").size(9.0).font(MONO).color(TEXT_MUTED),
-            Space::new().width(Fill),
-            text("4G").size(9.0).font(MONO).color(TEXT_MUTED),
-            Space::new().width(Length::FillPortion(1)),
-            text("8G").size(9.0).font(MONO).color(TEXT_MUTED),
-            Space::new().width(Fill),
-            text("12G").size(9.0).font(MONO).color(TEXT_MUTED),
-            Space::new().width(Fill),
-            text("16G").size(9.0).font(MONO).color(TEXT_MUTED),
-        ],
+            container(text(hint).size(10.0).color(TEXT_MUTED)).center_x(Fill),
+            text(format!("{}G", app.memory.max()))
+                .size(9.0)
+                .font(MONO)
+                .color(TEXT_MUTED),
+        ]
+        .align_y(Center),
     ]
     .spacing(6.0);
 
