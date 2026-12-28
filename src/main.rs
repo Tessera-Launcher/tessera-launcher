@@ -1,3 +1,7 @@
+// Без этого на Windows при запуске из Проводника/архива открывается пустая консоль,
+// закрытие которой завершает лаунчер.
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 mod anim;
 mod app;
 mod backend;
@@ -6,7 +10,7 @@ mod model;
 mod theme;
 mod ui;
 
-use iced::{Size, application, window};
+use iced::{Color, Size, application, window};
 use lighty_launcher::prelude::AppState;
 
 fn main() -> anyhow::Result<()> {
@@ -18,12 +22,21 @@ fn main() -> anyhow::Result<()> {
     application(app::Tessera::new, app::Tessera::update, app::Tessera::view)
         .title("Tessera")
         .theme(app::Tessera::theme)
+        // Немного увеличиваем весь интерфейс поверх системного масштаба.
+        .scale_factor(|_| 1.15)
+        // Прозрачный фон холста: скруглённые углы окна не закрашиваются.
+        .style(|_, _| iced::theme::Style {
+            background_color: Color::TRANSPARENT,
+            text_color: crate::theme::TEXT,
+        })
         .subscription(app::Tessera::subscription)
         .window(window::Settings {
             size: Size::new(1366.0, 650.0),
             min_size: Some(Size::new(1100.0, 600.0)),
             // Своя шапка окна, как в макете.
             decorations: false,
+            transparent: true,
+            resizable: true,
             ..Default::default()
         })
         .font(include_bytes!("../assets/fonts/Inter-Regular.otf").as_slice())
