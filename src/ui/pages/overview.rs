@@ -6,7 +6,7 @@ use crate::app::{Tessera, clock};
 use crate::message::{Message, Tab};
 use crate::model::{Build, InstalledMod, Server};
 use crate::theme::*;
-use crate::ui::widgets::{labelled, letters, line, switch};
+use crate::ui::widgets::{labelled, line, logo, switch};
 use crate::ui::{icons, style};
 
 pub fn title<'a>(label: &'a str, kicker: &'a str) -> Element<'a, Message> {
@@ -120,7 +120,7 @@ fn module_row<'a>(
         format!("{} · {version}", item.author)
     };
     let mut content = row![
-        letters(&item.name, 28.0),
+        logo(app, item.icon_url.as_deref(), &item.name, 28.0, 1.0),
         column![
             text(&item.name).size(12.0).font(SEMIBOLD),
             text(meta).size(10.0).font(MONO).color(TEXT_MUTED),
