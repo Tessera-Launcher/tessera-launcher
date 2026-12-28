@@ -133,6 +133,7 @@ fn padding(top: f32) -> iced::Padding {
 
 fn scrolled<'a>(page: Element<'a, Message>) -> Element<'a, Message> {
     scrollable(container(page).width(Fill).padding(padding(12.0)))
+        .id(crate::ui::PAGE_SCROLL)
         .height(Fill)
         .into()
 }
