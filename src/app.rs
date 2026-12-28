@@ -12,7 +12,8 @@ use crate::anim::{Anim, Animations};
 use crate::backend::account::{self, AuthStep};
 use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
-use crate::backend::{self, files, storage};
+use crate::backend::ping::{self, Status};
+use crate::backend::{self, files, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
 use crate::ui;
@@ -51,6 +52,8 @@ pub struct Form {
     pub gc: Gc,
     pub memory: u8,
     pub confirm_delete: bool,
+    /// Версию загрузчика подставили сами: список может её уточнить.
+    pub auto: bool,
 }
 
 impl Form {
@@ -96,6 +99,20 @@ pub struct Run {
     pub progress: Option<f32>,
 }
 
+/// Списки версий, полученные из сети.
+#[derive(Default)]
+pub struct Versions {
+    pub game: Vec<String>,
+    /// Пустой список значит, что для этой версии игры загрузчика нет.
+    pub loaders: HashMap<(Loader, String), Vec<String>>,
+}
+
+impl Versions {
+    pub fn of(&self, loader: Loader, mc: &str) -> Option<&Vec<String>> {
+        self.loaders.get(&(loader, mc.to_string()))
+    }
+}
+
 #[derive(Default)]
 pub struct Catalog {
     pub hits: Vec<Hit>,
@@ -124,7 +141,8 @@ pub struct Tessera {
 
     pub servers_open: bool,
     /// Доступность серверов по последней проверке.
-    pub online: HashMap<String, Option<u32>>,
+    pub online: HashMap<String, Option<Status>>,
+    pub versions: Versions,
     pub anims: Animations,
 
     /// Уведомления, новые в конце.
@@ -199,6 +217,7 @@ impl Tessera {
             library_search: String::new(),
             servers_open: false,
             online: HashMap::new(),
+            versions: Versions::default(),
             anims: Animations::default(),
             notifications: Vec::new(),
             unread: 0,
@@ -221,7 +240,11 @@ impl Tessera {
             window::latest().map(Message::WindowReady),
             app.check_updates(),
             app.ping_servers(),
+            Task::perform(versions::minecraft(), Message::GameVersions),
         ];
+        if let Some(id) = current {
+            tasks.push(app.sync_mods(id, true));
+        }
         tasks.push(Task::run(account::restore(client_id), |step| {
             Message::Auth(0, step)
         }));
@@ -338,7 +361,154 @@ impl Tessera {
         self.category = CATEGORIES[0].0;
         self.catalog = Catalog::default();
         self.save();
-        self.check_updates()
+        let sync = self.sync_mods(id, true);
+        Task::batch([sync, self.check_updates()])
+    }
+
+    /// Приводит список модов в соответствие с папкой mods: пользователь мог
+    /// добавить, удалить или переименовать jar вручную.
+    /// `identify_all` — заново поискать на Modrinth и старые незнакомые файлы.
+    fn sync_mods(&mut self, id: u64, identify_all: bool) -> Task<Message> {
+        // Во время установки файлы ещё не записаны в список.
+        if self.is_running(id) || self.is_installing(id) {
+            return Task::none();
+        }
+        let dir = files::mods_dir(id);
+        let found = match files::scan(&dir) {
+            Ok(found) => found,
+            Err(error) => {
+                self.notify(format!("Не удалось прочитать папку модов: {error}"));
+                return Task::none();
+            }
+        };
+        let Some(build) = self.build_mut(id) else {
+            return Task::none();
+        };
+        let before = build.mods.len();
+        let mut changed = false;
+        build.mods.retain_mut(|item| {
+            let Some(file) = &item.file else {
+                return true;
+            };
+            match found.iter().find(|f| &f.0 == file) {
+                Some((_, enabled)) => {
+                    changed |= item.enabled != *enabled;
+                    item.enabled = *enabled;
+                    true
+                }
+                None => {
+                    changed = true;
+                    item.file = None;
+                    // Незнакомый файл скачать неоткуда.
+                    !files::is_local(&item.slug)
+                }
+            }
+        });
+        changed |= before != build.mods.len();
+
+        let mut unknown = Vec::new();
+        for (name, enabled) in found {
+            if let Some(item) = build.mods.iter().find(|m| m.file.as_ref() == Some(&name)) {
+                if identify_all && files::is_local(&item.slug) {
+                    unknown.push(name);
+                }
+                continue;
+            }
+            let size = std::fs::metadata(dir.join(&name))
+                .or_else(|_| std::fs::metadata(dir.join(format!("{name}.disabled"))))
+                .map_or(0, |m| m.len());
+            build.mods.push(InstalledMod {
+                slug: format!("{}{name}", files::LOCAL),
+                name: name.trim_end_matches(".jar").to_string(),
+                author: String::new(),
+                description: "Добавлен в папку вручную.".into(),
+                version: String::new(),
+                size,
+                downloads: 0,
+                categories: Vec::new(),
+                file: Some(name.clone()),
+                enabled,
+            });
+            unknown.push(name);
+            changed = true;
+        }
+        if changed {
+            self.save();
+        }
+        if unknown.is_empty() {
+            return Task::none();
+        }
+        Task::perform(modrinth::identify(dir, unknown), move |found| {
+            Message::Identified(id, found)
+        })
+    }
+
+    /// Заменяет незнакомые файлы найденными на Modrinth проектами.
+    fn identified(&mut self, id: u64, found: Vec<(String, InstalledMod)>) {
+        if self.is_running(id) || self.is_installing(id) {
+            return;
+        }
+        let Some(build) = self.build_mut(id) else {
+            return;
+        };
+        for (name, mut item) in found {
+            let local = format!("{}{name}", files::LOCAL);
+            let Some(at) = build.mods.iter().position(|m| m.slug == local) else {
+                continue;
+            };
+            item.enabled = build.mods[at].enabled;
+            match build.mods.iter().position(|m| m.slug == item.slug) {
+                // Мод уже был в списке, но ждал скачивания.
+                Some(same) if build.mods[same].file.is_none() => {
+                    item.author.clone_from(&build.mods[same].author);
+                    build.mods[same] = item;
+                    build.mods.remove(at);
+                }
+                // Вторая копия того же мода: оставляем видимой как файл.
+                Some(_) => {}
+                None => build.mods[at] = item,
+            }
+        }
+        self.save();
+        self.anims.appear(Anim::Page);
+    }
+
+    /// Список версий загрузчика для формы, если его ещё не спрашивали.
+    fn load_versions(&self) -> Task<Message> {
+        let Some(Modal::Build(form)) = &self.modal else {
+            return Task::none();
+        };
+        let mut tasks = Vec::new();
+        if self.versions.game.is_empty() {
+            tasks.push(Task::perform(versions::minecraft(), Message::GameVersions));
+        }
+        let (loader, mc) = (form.loader, form.mc.clone());
+        // При ручном вводе не спрашиваем по каждой набранной букве.
+        let complete = self.versions.game.is_empty() || self.versions.game.contains(&mc);
+        if loader != Loader::Vanilla
+            && complete
+            && mc.split('.').count() >= 2
+            && !mc.ends_with('.')
+            && self.versions.of(loader, &mc).is_none()
+        {
+            let key = mc.clone();
+            tasks.push(Task::perform(versions::loader(loader, mc), move |found| {
+                Message::LoaderVersions(loader, key.clone(), found)
+            }));
+        }
+        Task::batch(tasks)
+    }
+
+    pub fn form_error(&self, form: &Form) -> Option<&'static str> {
+        if form.loader != Loader::Vanilla
+            && self
+                .versions
+                .of(form.loader, &form.mc)
+                .is_some_and(Vec::is_empty)
+        {
+            return Some("Для этой версии Minecraft такого загрузчика нет");
+        }
+        form.error()
     }
 
     fn check_updates(&self) -> Task<Message> {
@@ -364,7 +534,7 @@ impl Tessera {
     fn ping_servers(&self) -> Task<Message> {
         Task::batch(self.library.servers.iter().map(|server| {
             let address = server.address.clone();
-            Task::perform(backend::reachable(address.clone()), move |online| {
+            Task::perform(ping::status(address.clone()), move |online| {
                 Message::Pinged(address.clone(), online)
             })
         }))
@@ -424,6 +594,11 @@ impl Tessera {
             let Some(target) = self.build_mut(build) else {
                 return;
             };
+            // Тот же файл мог значиться как добавленный вручную.
+            target
+                .mods
+                .retain(|m| !files::is_local(&m.slug) || m.file != item.file);
+            let slug = item.slug.clone();
             match target.mods.iter_mut().find(|m| m.slug == item.slug) {
                 Some(old) => {
                     if let Some(file) = &old.file
@@ -438,13 +613,15 @@ impl Tessera {
                     }
                     *old = item;
                 }
-                None => target.mods.push(item.clone()),
+                None => target.mods.push(item),
             }
             // Выключенный мод должен остаться выключенным и на диске.
-            if let Some(saved) = target.mods.iter().find(|m| !m.enabled)
+            if let Some(saved) = target.mods.iter().find(|m| m.slug == slug)
+                && !saved.enabled
                 && let Some(file) = &saved.file
+                && let Err(error) = files::set_enabled(&dir, file, false)
             {
-                let _ = files::set_enabled(&dir, file, false);
+                errors.push(format!("{file}: {error}"));
             }
         }
         for error in errors {
@@ -467,6 +644,8 @@ impl Tessera {
             self.notify("Дождитесь окончания установки модов");
             return Task::none();
         }
+        // Вдруг файлы модов удалили руками: тогда скачаем заново.
+        let sync = self.sync_mods(build, false);
         let Some(found) = self.build(build) else {
             return Task::none();
         };
@@ -474,7 +653,7 @@ impl Tessera {
         let missing: Vec<String> = found
             .mods
             .iter()
-            .filter(|m| m.file.is_none() && m.enabled)
+            .filter(|m| m.file.is_none() && m.enabled && !files::is_local(&m.slug))
             .map(|m| m.slug.clone())
             .collect();
         self.run = Some(Run {
@@ -483,14 +662,15 @@ impl Tessera {
             stage: "Подготовка",
             progress: None,
         });
-        if missing.is_empty() {
+        let next = if missing.is_empty() {
             self.start_game()
         } else {
             if let Some(run) = &mut self.run {
                 run.stage = "Загрузка модов";
             }
             self.install(build, missing)
-        }
+        };
+        Task::batch([sync, next])
     }
 
     fn start_game(&mut self) -> Task<Message> {
@@ -552,7 +732,7 @@ impl Tessera {
         let Some(Modal::Build(form)) = &self.modal else {
             return Task::none();
         };
-        if form.error().is_some() {
+        if self.form_error(form).is_some() {
             return Task::none();
         }
         let mut form = form.clone();
@@ -597,7 +777,16 @@ impl Tessera {
                         if incompatible {
                             // Старые jar не подходят: подберём новые перед запуском.
                             for item in &mut build.mods {
-                                if let Some(file) = &item.file {
+                                if files::is_local(&item.slug) {
+                                    // Чужой файл не удаляем, только выключаем.
+                                    if let Some(file) = &item.file {
+                                        match files::set_enabled(&files::mods_dir(id), file, false)
+                                        {
+                                            Ok(()) => item.enabled = false,
+                                            Err(error) => problems.push(format!("{file}: {error}")),
+                                        }
+                                    }
+                                } else if let Some(file) = &item.file {
                                     match files::remove(&files::mods_dir(id), file) {
                                         Ok(()) => {
                                             item.file = None;
@@ -830,13 +1019,40 @@ impl Tessera {
                     }
                 }
             }
-            Message::BuildTab(tab) => self.tab = tab,
+            Message::BuildTab(tab) => {
+                self.tab = tab;
+                if tab == Tab::Content
+                    && let Some(id) = self.current
+                {
+                    return self.sync_mods(id, false);
+                }
+            }
             Message::ToggleServers => {
                 self.servers_open = !self.servers_open;
                 if self.servers_open {
                     return self.ping_servers();
                 }
             }
+            Message::GameVersions(result) => {
+                // Без сети остаётся ручной ввод версии.
+                if let Ok(list) = result {
+                    self.versions.game = list;
+                }
+            }
+            Message::LoaderVersions(loader, mc, result) => {
+                if let Ok(list) = result {
+                    if let Some(Modal::Build(form)) = &mut self.modal
+                        && form.auto
+                        && form.loader == loader
+                        && form.mc == mc
+                        && let Some(first) = list.first()
+                    {
+                        form.loader_version.clone_from(first);
+                    }
+                    self.versions.loaders.insert((loader, mc), list);
+                }
+            }
+            Message::Identified(build, found) => self.identified(build, found),
             Message::Pinged(address, online) => {
                 self.online.insert(address, online);
             }
@@ -1041,7 +1257,9 @@ impl Tessera {
                     gc: Gc::G1,
                     memory: 4,
                     confirm_delete: false,
+                    auto: true,
                 }));
+                return self.load_versions();
             }
             Message::EditBuild(id) => {
                 self.modal = self.build(id).map(|b| {
@@ -1055,31 +1273,47 @@ impl Tessera {
                         gc: b.gc,
                         memory: b.memory_gb,
                         confirm_delete: false,
+                        auto: false,
                     })
                 });
+                return self.load_versions();
             }
             Message::Form(field) => {
+                let mut reload = false;
                 if let Some(Modal::Build(form)) = &mut self.modal {
                     form.confirm_delete = false;
                     match field {
                         Field::Name(name) => form.name = name.chars().take(32).collect(),
                         Field::Loader(loader) => {
                             form.loader = loader;
-                            form.loader_version = loader.default_version(&form.mc).into();
+                            reload = true;
                         }
                         Field::LoaderVersion(version) => {
                             form.loader_version = version.trim().into();
+                            form.auto = false;
                         }
                         Field::Minecraft(mc) => {
                             form.mc = mc.trim().into();
                             if java_major(&form.mc) < 17 {
                                 form.gc = Gc::G1;
                             }
+                            reload = true;
                         }
                         Field::Group(group) => form.group = group,
                         Field::Gc(gc) => form.gc = gc,
                         Field::Memory(memory) => form.memory = memory,
                     }
+                    if reload {
+                        form.auto = true;
+                        form.loader_version = self
+                            .versions
+                            .of(form.loader, &form.mc)
+                            .and_then(|list| list.first().cloned())
+                            .unwrap_or_else(|| form.loader.default_version(&form.mc).into());
+                    }
+                }
+                if reload {
+                    return self.load_versions();
                 }
             }
             Message::SaveBuild => return self.save_build(),
