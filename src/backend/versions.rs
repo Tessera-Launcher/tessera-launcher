@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::Deserialize;
 
 use crate::backend::net;
@@ -5,6 +7,7 @@ use crate::model::Loader;
 
 const MOJANG: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 const FABRIC: &str = "https://meta.fabricmc.net/v2/versions/loader";
+const FABRIC_GAMES: &str = "https://meta.fabricmc.net/v2/versions/game";
 const NEOFORGE: &str =
     "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
 
@@ -32,6 +35,11 @@ struct FabricLoader {
 }
 
 #[derive(Deserialize)]
+struct FabricGame {
+    version: String,
+}
+
+#[derive(Deserialize)]
 struct Maven {
     versions: Vec<String>,
 }
@@ -50,12 +58,37 @@ fn releases(manifest: Manifest) -> Vec<String> {
         .collect()
 }
 
+pub async fn supported(loader: Loader, releases: Vec<String>) -> Result<Vec<String>, String> {
+    match loader {
+        Loader::Vanilla => Ok(releases),
+        Loader::Fabric => {
+            let games: Vec<FabricGame> = net::json(FABRIC_GAMES).await?;
+            let games: HashSet<String> = games.into_iter().map(|g| g.version).collect();
+            Ok(releases
+                .into_iter()
+                .filter(|mc| games.contains(mc))
+                .collect())
+        }
+        Loader::NeoForge => {
+            let maven: Maven = net::json(NEOFORGE).await?;
+            Ok(with_neoforge(&maven.versions, releases))
+        }
+    }
+}
+
+fn with_neoforge(versions: &[String], releases: Vec<String>) -> Vec<String> {
+    releases
+        .into_iter()
+        .filter(|mc| !neoforge(versions.to_vec(), mc).is_empty())
+        .collect()
+}
+
 pub async fn loader(loader: Loader, mc: String) -> Result<Vec<String>, String> {
     match loader {
         Loader::Vanilla => Ok(Vec::new()),
         Loader::Fabric => {
             let entries: Vec<FabricEntry> = net::json(&format!("{FABRIC}/{mc}")).await?;
-            Ok(fabric(entries))
+            Ok(fabric(entries, &mc))
         }
         Loader::NeoForge => {
             let maven: Maven = net::json(NEOFORGE).await?;
@@ -64,8 +97,20 @@ pub async fn loader(loader: Loader, mc: String) -> Result<Vec<String>, String> {
     }
 }
 
-fn fabric(entries: Vec<FabricEntry>) -> Vec<String> {
-    let mut all: Vec<FabricLoader> = entries.into_iter().map(|e| e.loader).collect();
+fn numbers(version: &str) -> Vec<u32> {
+    version
+        .split(['.', '-', '+'])
+        .filter_map(|p| p.parse().ok())
+        .collect()
+}
+
+fn fabric(entries: Vec<FabricEntry>, mc: &str) -> Vec<String> {
+    let unobfuscated = numbers(mc).first().is_some_and(|major| *major >= 26);
+    let mut all: Vec<FabricLoader> = entries
+        .into_iter()
+        .map(|e| e.loader)
+        .filter(|l| !unobfuscated || numbers(&l.version) >= vec![0, 18, 4])
+        .collect();
     all.sort_by_key(|l| !l.stable);
     all.into_iter().map(|l| l.version).collect()
 }
@@ -91,7 +136,7 @@ fn neoforge(versions: Vec<String>, mc: &str) -> Vec<String> {
     };
     let mut matching: Vec<String> = versions
         .into_iter()
-        .filter(|v| v.starts_with(&prefix))
+        .filter(|v| v.starts_with(&prefix) && !v.contains('+'))
         .collect();
     let key = |v: &str| {
         let stable = !v.contains('-') && !v.contains('+');
@@ -127,7 +172,28 @@ mod tests {
             {"loader":{"version":"0.16.9","stable":true}}]"#,
         )
         .unwrap();
-        assert_eq!(fabric(entries), ["0.16.10", "0.16.9", "0.17.0-beta"]);
+        assert_eq!(
+            fabric(entries, "1.21.4"),
+            ["0.16.10", "0.16.9", "0.17.0-beta"]
+        );
+    }
+
+    #[test]
+    fn hides_old_fabric_for_new_games() {
+        let entries: Vec<FabricEntry> = serde_json::from_str(
+            r#"[{"loader":{"version":"0.19.5","stable":true}},
+            {"loader":{"version":"0.18.4","stable":false}},
+            {"loader":{"version":"0.16.10","stable":false}}]"#,
+        )
+        .unwrap();
+        assert_eq!(fabric(entries, "26.4.1"), ["0.19.5", "0.18.4"]);
+    }
+
+    #[test]
+    fn lists_only_games_with_neoforge() {
+        let all = ["21.4.118", "26.1.0.3", "26.3.0.0-alpha.1+snapshot-1"].map(String::from);
+        let releases = ["26.3", "26.1", "1.21.4", "1.20.1"].map(String::from);
+        assert_eq!(with_neoforge(&all, releases.to_vec()), ["26.1", "1.21.4"]);
     }
 
     #[test]
