@@ -23,7 +23,12 @@ fn cached(url: &str) -> PathBuf {
 async fn decode(bytes: Vec<u8>) -> Option<Picture> {
     tokio::task::spawn_blocking(move || {
         let image = image::load_from_memory(&bytes).ok()?;
-        let image = image.thumbnail(SIDE, SIDE).into_rgba8();
+        let image = if image.width().max(image.height()) > SIDE {
+            image.thumbnail(SIDE, SIDE)
+        } else {
+            image
+        }
+        .into_rgba8();
         Some(Picture {
             width: image.width(),
             height: image.height(),
@@ -34,18 +39,21 @@ async fn decode(bytes: Vec<u8>) -> Option<Picture> {
     .ok()?
 }
 
-pub async fn load(url: String) -> Option<Picture> {
-    let path = cached(&url);
-    if let Ok(bytes) = tokio::fs::read(&path).await
-        && let Some(picture) = decode(bytes).await
-    {
-        return Some(picture);
-    }
-    let bytes = net::bytes(net::client().ok()?.get(&url)).await.ok()?;
+pub fn avatar_url(uuid: &str) -> String {
+    format!("https://minotar.net/helm/{}/64.png", uuid.replace('-', ""))
+}
+
+async fn stored(url: &str) -> Option<Picture> {
+    decode(tokio::fs::read(cached(url)).await.ok()?).await
+}
+
+async fn download(url: &str) -> Option<Picture> {
+    let bytes = net::bytes(net::client().ok()?.get(url)).await.ok()?;
     if bytes.len() > LIMIT {
         return None;
     }
     let picture = decode(bytes.clone()).await?;
+    let path = cached(url);
     if let Some(dir) = path.parent()
         && tokio::fs::create_dir_all(dir).await.is_ok()
     {
@@ -54,9 +62,31 @@ pub async fn load(url: String) -> Option<Picture> {
     Some(picture)
 }
 
+pub async fn load(url: String) -> Option<Picture> {
+    match stored(&url).await {
+        Some(picture) => Some(picture),
+        None => download(&url).await,
+    }
+}
+
+pub async fn refresh(url: String) -> Option<Picture> {
+    match download(&url).await {
+        Some(picture) => Some(picture),
+        None => stored(&url).await,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_avatar_url_from_uuid() {
+        assert_eq!(
+            avatar_url("069a79f4-44e9-4726-a5be-fca90e38aaf5"),
+            "https://minotar.net/helm/069a79f444e94726a5befca90e38aaf5/64.png"
+        );
+    }
 
     #[tokio::test]
     async fn decodes_modrinth_formats() {
