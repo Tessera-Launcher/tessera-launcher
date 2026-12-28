@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iced::keyboard::{self, Key, key::Named};
@@ -35,6 +35,56 @@ pub const SORTS: [(&str, &str); 3] = [
     ("По дате обновления", "updated"),
     ("По названию", "relevance"),
 ];
+
+pub const TAGS: [(&str, &str); 19] = [
+    ("adventure", "Приключения"),
+    ("cursed", "Проклятое"),
+    ("decoration", "Декорации"),
+    ("economy", "Экономика"),
+    ("equipment", "Снаряжение"),
+    ("food", "Еда"),
+    ("game-mechanics", "Механики"),
+    ("library", "Библиотеки"),
+    ("magic", "Магия"),
+    ("management", "Управление"),
+    ("minigame", "Мини-игры"),
+    ("mobs", "Мобы"),
+    ("optimization", "Оптимизация"),
+    ("social", "Общение"),
+    ("storage", "Хранение"),
+    ("technology", "Технологии"),
+    ("transportation", "Транспорт"),
+    ("utility", "Утилиты"),
+    ("worldgen", "Генерация мира"),
+];
+
+#[derive(Debug, Default)]
+pub struct Filters {
+    pub include: BTreeSet<&'static str>,
+    pub exclude: BTreeSet<&'static str>,
+    pub client: bool,
+    pub server: bool,
+}
+
+impl Filters {
+    pub fn is_empty(&self) -> bool {
+        self.include.is_empty() && self.exclude.is_empty() && !self.client && !self.server
+    }
+
+    fn include(&mut self, tag: &'static str) {
+        self.exclude.remove(tag);
+        if !self.include.remove(tag) {
+            self.include.insert(tag);
+        }
+    }
+
+    fn exclude(&mut self, tag: &'static str) {
+        self.include.remove(tag);
+        if !self.exclude.remove(tag) {
+            self.exclude.insert(tag);
+        }
+    }
+}
 
 const LOG_LIMIT: usize = 500;
 
@@ -122,6 +172,7 @@ pub struct Catalog {
     pub hits: Vec<Hit>,
     pub loading: bool,
     pub error: Option<String>,
+    pub next: Option<u32>,
 }
 
 pub struct Tessera {
@@ -136,6 +187,8 @@ pub struct Tessera {
     pub category: &'static str,
     pub sort: &'static str,
     pub catalog: Catalog,
+    pub filters: Filters,
+    pub pages: Vec<u32>,
     search_generation: u64,
     pub installing: HashSet<(u64, String)>,
     pub updates: HashMap<(u64, String), String>,
@@ -215,6 +268,8 @@ impl Tessera {
             category: CATEGORIES[0].0,
             sort: SORTS[0].0,
             catalog: Catalog::default(),
+            filters: Filters::default(),
+            pages: vec![0],
             search_generation: 0,
             installing: HashSet::new(),
             updates: HashMap::new(),
@@ -400,6 +455,7 @@ impl Tessera {
         self.search.clear();
         self.category = CATEGORIES[0].0;
         self.catalog = Catalog::default();
+        self.filters = Filters::default();
         self.save();
         let sync = self.sync_mods(id, true);
         Task::batch([sync, self.check_updates()])
@@ -605,12 +661,18 @@ impl Tessera {
     }
 
     fn refresh_catalog(&mut self, delay: bool) -> Task<Message> {
+        self.pages = vec![0];
+        self.load_catalog(delay)
+    }
+
+    fn load_catalog(&mut self, delay: bool) -> Task<Message> {
         if self.section != Section::Catalog {
             return Task::none();
         }
         self.search_generation += 1;
         self.catalog.loading = true;
         self.catalog.error = None;
+        self.catalog.next = None;
         let generation = self.search_generation;
         let pause = Duration::from_millis(if delay { 400 } else { 0 });
         Task::perform(tokio::time::sleep(pause), move |()| {
@@ -1271,9 +1333,38 @@ impl Tessera {
                 return self.refresh_catalog(true);
             }
             Message::Source(source) => self.source = source,
-            Message::Category(category) => {
-                self.category = category;
+            Message::Category(category) => self.category = category,
+            Message::IncludeCategory(tag) => {
+                self.filters.include(tag);
+                return self.refresh_catalog(true);
+            }
+            Message::ExcludeCategory(tag) => {
+                self.filters.exclude(tag);
+                return self.refresh_catalog(true);
+            }
+            Message::ToggleClient => {
+                self.filters.client = !self.filters.client;
+                return self.refresh_catalog(true);
+            }
+            Message::ToggleServer => {
+                self.filters.server = !self.filters.server;
+                return self.refresh_catalog(true);
+            }
+            Message::ResetFilters => {
+                self.filters = Filters::default();
                 return self.refresh_catalog(false);
+            }
+            Message::NextPage => {
+                if let Some(next) = self.catalog.next {
+                    self.pages.push(next);
+                    return Task::batch([self.load_catalog(false), ui::scroll_to_top()]);
+                }
+            }
+            Message::PreviousPage => {
+                if self.pages.len() > 1 {
+                    self.pages.pop();
+                    return Task::batch([self.load_catalog(false), ui::scroll_to_top()]);
+                }
             }
             Message::Sort(sort) => {
                 self.sort = sort;
@@ -1290,10 +1381,11 @@ impl Tessera {
                     text: self.search.trim().to_string(),
                     loader: build.loader,
                     mc: build.mc.clone(),
-                    category: CATEGORIES
-                        .iter()
-                        .find(|c| c.0 == self.category)
-                        .and_then(|c| c.1),
+                    include: self.filters.include.iter().copied().collect(),
+                    exclude: self.filters.exclude.iter().copied().collect(),
+                    client: self.filters.client,
+                    server: self.filters.server,
+                    offset: self.pages.last().copied().unwrap_or_default(),
                     index: SORTS
                         .iter()
                         .find(|s| s.0 == self.sort)
@@ -1307,7 +1399,10 @@ impl Tessera {
                 if generation == self.search_generation {
                     self.catalog.loading = false;
                     match result {
-                        Ok(hits) => self.catalog.hits = hits,
+                        Ok(found) => {
+                            self.catalog.hits = found.hits;
+                            self.catalog.next = found.next;
+                        }
                         Err(error) => self.catalog.error = Some(error),
                     }
                 }
