@@ -154,9 +154,18 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 
     let top = row![
         build_tile(build),
-        column![title, text(&build.group).size(10.5).color(TEXT_MUTED)]
-            .spacing(3.0)
-            .width(Fill),
+        column![
+            title,
+            text(if build.group.is_empty() {
+                "Без группы"
+            } else {
+                &build.group
+            })
+            .size(10.5)
+            .color(TEXT_MUTED)
+        ]
+        .spacing(3.0)
+        .width(Fill),
         icon_button(icons::SETTINGS, 27.0, Message::EditBuild(build.id))
             .style(style::filled(HOVER, TEXT_SECONDARY)),
         play,
