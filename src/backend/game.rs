@@ -1,5 +1,7 @@
 //! Установка и запуск Minecraft через lighty-launcher.
 
+use std::io::Write;
+
 use iced::futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use lighty_launcher::auth::UserProfile;
 use lighty_launcher::event::{Event, EventBus, JavaEvent, LaunchEvent};
@@ -8,7 +10,7 @@ use lighty_launcher::launch::{InstanceControl, Launch};
 use lighty_launcher::loaders::Loader as GameLoader;
 use lighty_launcher::version::VersionBuilder;
 
-use crate::backend::{account, files, worker};
+use crate::backend::{account, files, ping, worker};
 use crate::model::{Build, Gc, Loader};
 
 #[derive(Debug, Clone)]
@@ -64,13 +66,22 @@ impl Request {
     }
 }
 
-/// `--quickPlayMultiplayer` появился в 1.20; раньше использовался `--server`.
-fn server_argument(mc: &str) -> &'static str {
+/// `--quickPlayMultiplayer` появился в 1.20; раньше были `--server` и `--port`.
+fn server_arguments(mc: &str, address: &str) -> Vec<(&'static str, String)> {
     let minor = mc.split('.').nth(1).and_then(|p| p.parse::<u32>().ok());
-    match (mc.starts_with("1."), minor) {
-        (true, Some(minor)) if minor < 20 => "--server",
-        _ => "--quickPlayMultiplayer",
+    if mc.starts_with("1.") && minor.is_some_and(|m| m < 20) {
+        let (host, port) = ping::split_address(address);
+        vec![("--server", host.into()), ("--port", port.to_string())]
+    } else {
+        vec![("--quickPlayMultiplayer", address.into())]
     }
+}
+
+/// Копия вывода игры в `logs/tessera-launch.log` папки сборки.
+fn log_file(build: u64) -> Option<std::fs::File> {
+    let dir = files::instance_dir(build).join("logs");
+    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::File::create(dir.join("tessera-launch.log")).ok()
 }
 
 #[derive(Default)]
@@ -97,6 +108,7 @@ async fn forward(
     bus: EventBus,
     sender: UnboundedSender<GameEvent>,
     ready: tokio::sync::oneshot::Sender<()>,
+    mut log: Option<std::fs::File>,
 ) {
     let mut events = bus.subscribe();
     let _ = ready.send(());
@@ -132,7 +144,13 @@ async fn forward(
                 Some(GameEvent::Stage("Запуск Java", None))
             }
             Event::InstanceLaunched(launched) => Some(GameEvent::Started(launched.pid)),
-            Event::ConsoleOutput(output) => Some(GameEvent::Line(output.line)),
+            Event::ConsoleOutput(output) => {
+                if let Some(file) = &mut log {
+                    // Лог не должен мешать игре, поэтому ошибки записи пропускаем.
+                    let _ = writeln!(file, "{}", output.line);
+                }
+                Some(GameEvent::Line(output.line))
+            }
             Event::InstanceExited(exit) => {
                 let _ = sender.unbounded_send(GameEvent::Exited(exit.exit_code));
                 break;
@@ -151,12 +169,15 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
     worker(move |sender| async move {
         let bus = EventBus::new(4096);
         let (ready, subscribed) = tokio::sync::oneshot::channel();
-        let forwarder = tokio::spawn(forward(bus.clone(), sender.clone(), ready));
+        let log = log_file(request.build);
+        let forwarder = tokio::spawn(forward(bus.clone(), sender.clone(), ready, log));
         let _ = subscribed.await;
         let _ = sender.unbounded_send(GameEvent::Stage("Проверка аккаунта", None));
         // Токен доступа живёт сутки, поэтому по возможности берём свежий.
         let profile = account::refreshed(&request.client_id)
             .await
+            .ok()
+            .flatten()
             .unwrap_or(profile);
         let _ = sender.unbounded_send(GameEvent::Stage("Получение метаданных", None));
 
@@ -173,10 +194,11 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
         }
         let mut builder = jvm.done();
         if let Some(server) = &request.server {
-            builder = builder
-                .with_arguments()
-                .set(server_argument(&request.mc), server.as_str())
-                .done();
+            let mut arguments = builder.with_arguments();
+            for (key, value) in server_arguments(&request.mc, server) {
+                arguments = arguments.set(key, value);
+            }
+            builder = arguments.done();
         }
 
         match builder.run().await {
@@ -199,4 +221,22 @@ pub async fn stop(request: Request, pid: u32) -> Result<(), String> {
         .close_instance(pid)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joins_server_on_old_and_new_versions() {
+        assert_eq!(
+            server_arguments("1.21.4", "a:1"),
+            [("--quickPlayMultiplayer", "a:1".to_string())]
+        );
+        assert_eq!(server_arguments("26.2", "a")[0].0, "--quickPlayMultiplayer");
+        assert_eq!(
+            server_arguments("1.16.5", "a:1"),
+            [("--server", "a".to_string()), ("--port", "1".to_string())]
+        );
+    }
 }
