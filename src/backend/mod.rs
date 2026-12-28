@@ -7,6 +7,7 @@ pub mod modrinth;
 pub mod net;
 pub mod ping;
 pub mod storage;
+pub mod system;
 pub mod versions;
 
 /// Открывает ссылку или папку системной программой.
