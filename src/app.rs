@@ -260,6 +260,7 @@ impl Tessera {
             Message::Auth(0, step)
         }));
         tasks.push(app.load_icons());
+        tasks.push(app.load_avatar());
         tasks.push(Task::perform(java::scan(), Message::JavaScanned));
         (app, Task::batch(tasks))
     }
@@ -977,7 +978,27 @@ impl Tessera {
                 self.anims.set(Anim::Switch(id, slug), !before);
             }
         }
-        Task::batch([task, self.load_icons()])
+        Task::batch([task, self.load_icons(), self.load_avatar()])
+    }
+
+    pub fn avatar(&self) -> Option<&image::Handle> {
+        let url = icons::avatar_url(&self.account.as_ref()?.uuid);
+        self.icons.get(&url)?.as_ref()
+    }
+
+    fn load_avatar(&mut self) -> Task<Message> {
+        let Some(profile) = &self.account else {
+            return Task::none();
+        };
+        let url = icons::avatar_url(&profile.uuid);
+        if self.icons.contains_key(&url) {
+            return Task::none();
+        }
+        self.icons.insert(url.clone(), None);
+        let key = url.clone();
+        Task::perform(icons::refresh(url), move |picture| {
+            Message::IconLoaded(key.clone(), picture)
+        })
     }
 
     fn load_icons(&mut self) -> Task<Message> {
