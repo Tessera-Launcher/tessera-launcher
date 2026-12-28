@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iced::keyboard::{self, Key, key::Named};
+use iced::widget::image;
 use iced::{Element, Point, Size, Subscription, Task, Theme, window};
 use lighty_launcher::auth::UserProfile;
 use lighty_launcher::prelude::AppState;
@@ -12,13 +13,12 @@ use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
 use crate::backend::system::Memory;
-use crate::backend::{self, files, storage, versions};
+use crate::backend::{self, files, icons, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
 use crate::{shape, ui};
 
-pub const ALL_SOURCES: &str = "Источник: Все";
-pub const SOURCES: [&str; 3] = [ALL_SOURCES, "Modrinth", "CurseForge"];
+pub const SOURCES: [&str; 2] = ["Modrinth", "CurseForge"];
 
 pub const CATEGORIES: [(&str, Option<&str>); 7] = [
     ("Все категории", None),
@@ -134,6 +134,8 @@ pub struct Tessera {
     pub servers_open: bool,
     pub online: HashMap<String, Option<Status>>,
     pub versions: Versions,
+    pub icons: HashMap<String, Option<image::Handle>>,
+    asked_icons: HashSet<String>,
     pub memory: Memory,
     pub anims: Animations,
 
@@ -196,7 +198,7 @@ impl Tessera {
             tab: Tab::Overview,
             section: Section::Installed,
             search: String::new(),
-            source: ALL_SOURCES,
+            source: SOURCES[0],
             category: CATEGORIES[0].0,
             sort: SORTS[0].0,
             catalog: Catalog::default(),
@@ -208,6 +210,8 @@ impl Tessera {
             servers_open: false,
             online: HashMap::new(),
             versions: Versions::default(),
+            icons: HashMap::new(),
+            asked_icons: HashSet::new(),
             memory: Memory::detect(),
             anims: Animations::default(),
             notifications: Vec::new(),
@@ -241,6 +245,7 @@ impl Tessera {
         tasks.push(Task::run(account::restore(client_id), |step| {
             Message::Auth(0, step)
         }));
+        tasks.push(app.load_icons());
         (app, Task::batch(tasks))
     }
 
@@ -432,6 +437,7 @@ impl Tessera {
                 .or_else(|_| std::fs::metadata(dir.join(format!("{name}.disabled"))))
                 .map_or(0, |m| m.len());
             build.mods.push(InstalledMod {
+                icon_url: None,
                 slug: format!("{}{name}", files::LOCAL),
                 name: name.trim_end_matches(".jar").to_string(),
                 author: String::new(),
@@ -481,7 +487,6 @@ impl Tessera {
             }
         }
         self.save();
-        self.anims.appear(Anim::Page);
     }
 
     fn load_versions(&self) -> Task<Message> {
@@ -892,7 +897,6 @@ impl Tessera {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
-        let view = (self.page, self.current, self.tab, self.section);
         let had_modal = self.modal.is_some();
         let had_drawer = self.servers_open;
         let toast = self.toast.as_ref().map(|t| t.0.clone());
@@ -906,9 +910,6 @@ impl Tessera {
 
         let task = self.handle(message);
 
-        if view != (self.page, self.current, self.tab, self.section) {
-            self.anims.appear(Anim::Page);
-        }
         if !had_modal && self.modal.is_some() {
             self.anims.appear(Anim::Modal);
         }
@@ -927,7 +928,46 @@ impl Tessera {
                 self.anims.set(Anim::Switch(id, slug), !before);
             }
         }
-        task
+        Task::batch([task, self.load_icons()])
+    }
+
+    fn load_icons(&mut self) -> Task<Message> {
+        let Some(build) = self.current.and_then(|id| self.build(id)) else {
+            return Task::none();
+        };
+        let id = build.id;
+        let urls: Vec<String> = build
+            .mods
+            .iter()
+            .filter_map(|m| m.icon_url.as_ref())
+            .chain(self.catalog.hits.iter().filter_map(|h| h.icon_url.as_ref()))
+            .filter(|url| !url.is_empty() && !self.icons.contains_key(*url))
+            .cloned()
+            .collect();
+        let unknown: Vec<String> = build
+            .mods
+            .iter()
+            .filter(|m| m.icon_url.is_none() && !files::is_local(&m.slug))
+            .filter(|m| !self.asked_icons.contains(&m.slug))
+            .map(|m| m.slug.clone())
+            .collect();
+
+        let mut tasks = Vec::new();
+        for url in urls {
+            if self.icons.insert(url.clone(), None).is_none() {
+                let key = url.clone();
+                tasks.push(Task::perform(icons::load(url), move |picture| {
+                    Message::IconLoaded(key.clone(), picture)
+                }));
+            }
+        }
+        if !unknown.is_empty() {
+            self.asked_icons.extend(unknown.iter().cloned());
+            tasks.push(Task::perform(modrinth::icon_urls(unknown), move |found| {
+                Message::IconUrls(id, found)
+            }));
+        }
+        Task::batch(tasks)
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
@@ -1096,6 +1136,20 @@ impl Tessera {
                 }
             }
             Message::Identified(build, found) => self.identified(build, found),
+            Message::IconUrls(build, found) => {
+                if let Some(build) = self.build_mut(build) {
+                    for item in &mut build.mods {
+                        if let Some((_, url)) = found.iter().find(|f| f.0 == item.slug) {
+                            item.icon_url = Some(url.clone());
+                        }
+                    }
+                    self.save();
+                }
+            }
+            Message::IconLoaded(url, picture) => {
+                let handle = picture.map(|p| image::Handle::from_rgba(p.width, p.height, p.rgba));
+                self.icons.insert(url, handle);
+            }
             Message::Pinged(address, online) => {
                 self.online.insert(address, online);
             }
