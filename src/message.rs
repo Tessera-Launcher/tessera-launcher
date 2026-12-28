@@ -99,6 +99,7 @@ pub enum Message {
     Identified(u64, Vec<(String, InstalledMod)>),
     IconUrls(u64, Vec<(String, String)>),
     RetryVersions,
+    Supported(Loader, Result<Vec<String>, String>),
     JavaScanned(Installed),
     IconLoaded(String, Option<Picture>),
 
