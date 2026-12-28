@@ -8,13 +8,20 @@ use crate::message::{Message, Section};
 use crate::model::{Build, InstalledMod, Loader};
 use crate::theme::*;
 use crate::ui::widgets::{
-    downloads, empty, hover, icon, labelled, logo, mix, search, size, switch,
+    downloads, empty, hover, icon, labelled, logo, mix, scroll, search, size, switch,
 };
 use crate::ui::{icons, style};
 
 const COLUMNS: usize = 2;
 const FILTERS_WIDTH: f32 = 250.0;
-const CARD_HEIGHT: f32 = 148.0;
+const CARD_HEIGHT: f32 = 108.0;
+const LOGO: f32 = 84.0;
+const RIGHT_GAP: iced::Padding = iced::Padding {
+    top: 0.0,
+    right: 10.0,
+    bottom: 0.0,
+    left: 0.0,
+};
 
 pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     if build.loader == Loader::Vanilla {
@@ -64,7 +71,10 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let toolbar = toolbar.push(dropdown(sorts, app.sort, Message::Sort));
 
     let body = match app.section {
-        Section::Installed => installed(app, build),
+        Section::Installed => scroll(container(installed(app, build)).padding(RIGHT_GAP))
+            .id(crate::ui::PAGE_SCROLL)
+            .height(Fill)
+            .into(),
         Section::Catalog if app.source == "CurseForge" => empty(
             "CurseForge пока не подключён",
             "Для него нужен отдельный API-ключ. Моды берутся с Modrinth.",
@@ -72,7 +82,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         ),
         Section::Catalog => catalog(app, build),
     };
-    column![toolbar, body].spacing(12.0).into()
+    column![toolbar, body].spacing(12.0).height(Fill).into()
 }
 
 fn dropdown<'a>(
@@ -161,10 +171,11 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             None,
         );
     }
-    let list = results(app, build);
-    row![container(list).width(Fill), filters(app)]
-        .spacing(12.0)
-        .into()
+    let list = scroll(container(results(app, build)).padding(RIGHT_GAP))
+        .id(crate::ui::PAGE_SCROLL)
+        .width(Fill)
+        .height(Fill);
+    row![list, filters(app)].spacing(12.0).into()
 }
 
 fn results<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
@@ -313,9 +324,14 @@ fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
                 .on_press(Message::ResetFilters),
         );
     }
-    container(content)
+    container(scroll(container(content).padding(RIGHT_GAP)))
         .width(FILTERS_WIDTH)
-        .padding(12.0)
+        .padding(iced::Padding {
+            top: 12.0,
+            right: 3.0,
+            bottom: 12.0,
+            left: 12.0,
+        })
         .style(style::boxed(CARD, Color::TRANSPARENT, 12.0))
         .into()
 }
@@ -353,14 +369,14 @@ fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> Element<'a, M
         }))
         .height(Fill)
         .clip(true),
-        container(bottom).height(26.0).center_y(26.0),
+        container(bottom).height(24.0).center_y(24.0),
     ]
-    .spacing(6.0);
+    .spacing(4.0);
 
-    let body = container(row![data.logo, info].spacing(16.0).height(Fill))
+    let body = container(row![data.logo, info].spacing(14.0).height(Fill))
         .width(Fill)
         .height(CARD_HEIGHT)
-        .padding([14.0, 16.0])
+        .padding([12.0, 14.0])
         .style(style::boxed(
             mix(CARD, CARD_HOVER, data.hover),
             Color::TRANSPARENT,
@@ -446,7 +462,7 @@ fn installed_card<'a>(
                 app,
                 item.icon_url.as_deref(),
                 &item.name,
-                112.0,
+                LOGO,
                 if item.enabled { 1.0 } else { 0.45 },
             ),
             name: &item.name,
@@ -491,7 +507,7 @@ fn catalog_card<'a>(app: &'a Tessera, build: &'a Build, hit: &'a Hit) -> Element
         Card {
             hover: app.anims.value(&key),
             key,
-            logo: logo(app, hit.icon_url.as_deref(), &hit.title, 112.0, 1.0),
+            logo: logo(app, hit.icon_url.as_deref(), &hit.title, LOGO, 1.0),
             name: &hit.title,
             meta: hit.author.clone(),
             description: &hit.description,
