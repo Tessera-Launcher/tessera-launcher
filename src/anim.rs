@@ -13,7 +13,6 @@ pub enum Anim {
     Build(u64),
     Server(String),
     Switch(u64, String),
-    Page,
     Drawer,
     Modal,
     Toast,
