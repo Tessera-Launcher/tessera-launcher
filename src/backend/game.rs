@@ -5,10 +5,10 @@ use lighty_launcher::auth::UserProfile;
 use lighty_launcher::event::{Event, EventBus, JavaEvent, LaunchEvent};
 use lighty_launcher::java::JavaDistribution;
 use lighty_launcher::launch::{InstanceControl, Launch};
-use lighty_launcher::loaders::Loader as GameLoader;
+use lighty_launcher::loaders::{Loader as GameLoader, VersionInfo};
 use lighty_launcher::version::VersionBuilder;
 
-use crate::backend::{account, files, ping, worker};
+use crate::backend::{account, files, java, ping, worker};
 use crate::model::{Build, Gc, Loader};
 
 #[derive(Debug, Clone)]
@@ -170,7 +170,11 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
             .unwrap_or(profile);
         let _ = sender.unbounded_send(GameEvent::Stage("Получение метаданных", None));
 
+        let _ = sender.unbounded_send(GameEvent::Stage("Поиск Java", None));
         let mut version = request.version();
+        let java_dirs = version.java_dirs().to_path_buf();
+        let major = java::required(&request.mc);
+        let _ = tokio::task::spawn_blocking(move || java::adopt(&java_dirs, major)).await;
         let memory = format!("{}G", request.memory_gb);
         let mut jvm = version
             .launch(&profile, JavaDistribution::Temurin)
