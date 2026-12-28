@@ -21,7 +21,11 @@ use crate::message::{Message, Page};
 use crate::theme::*;
 use widgets::{line, vline};
 
+/// Небольшое скругление обычного окна.
+pub const RADIUS: f32 = 10.0;
+
 pub fn view(app: &Tessera) -> Element<'_, Message> {
+    let radius = if app.window_full { 0.0 } else { RADIUS };
     let page = match (app.page, app.active()) {
         (Page::Build, Some(build)) => pages::build::view(app, build),
         (Page::Settings, _) => pages::settings::view(app),
@@ -50,21 +54,30 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let page = container(page)
         .width(Fill)
         .height(Fill)
-        .padding(Padding::ZERO.top(6.0 * (1.0 - shown)));
+        .padding(Padding::ZERO.top(6.0 * (1.0 - shown)))
+        // Правый нижний угол окна рисует страница.
+        .style(style::rounded(
+            BACKGROUND,
+            iced::border::Radius::default().bottom_right(radius),
+        ));
     body = body.push(stack![page, veil]);
 
     let base = container(column![titlebar::view(app), line(), body.height(Fill)])
         .width(Fill)
         .height(Fill)
-        .style(style::solid(BACKGROUND));
+        .style(style::boxed(BACKGROUND, Color::TRANSPARENT, radius));
 
     // Слоёв всегда одно и то же число: иначе iced сбрасывает прокрутку и фокус.
     stack![
         base,
         notifications(app),
-        modal(app),
+        modal(app, radius),
         toast(app),
-        resize_edges(),
+        if app.window_full {
+            nothing()
+        } else {
+            resize_edges()
+        },
     ]
     .into()
 }
@@ -105,7 +118,7 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
     opaque(mouse_area(placed).on_press(Message::ToggleNotifications))
 }
 
-fn modal(app: &Tessera) -> Element<'_, Message> {
+fn modal(app: &Tessera, radius: f32) -> Element<'_, Message> {
     let Some(modal) = &app.modal else {
         return nothing();
     };
@@ -114,10 +127,14 @@ fn modal(app: &Tessera) -> Element<'_, Message> {
         .center_x(Fill)
         .center_y(Fill)
         .padding(Padding::ZERO.top(14.0 * (1.0 - shown)))
-        .style(style::solid(Color {
-            a: 0.75 * shown,
-            ..Color::BLACK
-        }));
+        .style(style::boxed(
+            Color {
+                a: 0.75 * shown,
+                ..Color::BLACK
+            },
+            Color::TRANSPARENT,
+            radius,
+        ));
     opaque(mouse_area(dialog).on_press(Message::CloseModal))
 }
 
