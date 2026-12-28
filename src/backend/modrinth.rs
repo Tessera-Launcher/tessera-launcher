@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{LazyLock, Mutex};
 
 use serde::Deserialize;
 
@@ -122,7 +123,62 @@ pub async fn search(search: Search) -> Result<Vec<Hit>, String> {
         ],
     )
     .await?;
-    Ok(response.hits)
+    Ok(compatible(response.hits, search.loader, search.mc).await)
+}
+
+type Compatibility = HashMap<(String, Loader, String), bool>;
+
+static COMPATIBLE: LazyLock<Mutex<Compatibility>> = LazyLock::new(Mutex::default);
+
+async fn supports(client: reqwest::Client, slug: String, loader: Loader, mc: String) -> bool {
+    let key = (slug, loader, mc);
+    if let Some(known) = COMPATIBLE.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return known;
+    }
+    let versions: Result<Vec<serde::de::IgnoredAny>, String> = get(
+        &client,
+        &format!("/project/{}/version", key.0),
+        &[
+            ("loaders", format!("[\"{}\"]", loader.slug())),
+            ("game_versions", format!("[\"{}\"]", key.2)),
+            ("include_changelog", "false".to_string()),
+        ],
+    )
+    .await;
+    let Ok(versions) = versions else {
+        return true;
+    };
+    let found = !versions.is_empty();
+    if let Ok(mut cache) = COMPATIBLE.lock() {
+        cache.insert(key, found);
+    }
+    found
+}
+
+async fn compatible(hits: Vec<Hit>, loader: Loader, mc: String) -> Vec<Hit> {
+    let Ok(client) = net::client() else {
+        return hits;
+    };
+    let mut keep = Vec::with_capacity(hits.len());
+    for group in hits.chunks(8) {
+        let checks: Vec<_> = group
+            .iter()
+            .map(|hit| {
+                tokio::spawn(supports(
+                    client.clone(),
+                    hit.slug.clone(),
+                    loader,
+                    mc.clone(),
+                ))
+            })
+            .collect();
+        for (hit, check) in group.iter().zip(checks) {
+            if check.await.unwrap_or(true) {
+                keep.push(hit.clone());
+            }
+        }
+    }
+    keep
 }
 
 async fn latest(
