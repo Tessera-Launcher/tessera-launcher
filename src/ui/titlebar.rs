@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, mouse_area, row, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
@@ -6,10 +6,34 @@ use crate::app::Tessera;
 use crate::message::Message;
 use crate::model::Build;
 use crate::theme::*;
-use crate::ui::widgets::{badge, hover, icon, icon_button, mix, picture, vline};
+use crate::ui::widgets::{badge, head, hover, icon, icon_button, mix, picture, vline};
 use crate::ui::{icons, style};
 
 const HEIGHT: f32 = 39.0;
+
+const AVATAR: f32 = 22.0;
+
+fn avatar(app: &Tessera) -> Element<'_, Message> {
+    let Some(handle) = app.avatar() else {
+        let placeholder = if app.account.is_some() {
+            icons::AVATAR_ONLINE
+        } else {
+            icons::AVATAR
+        };
+        return picture(placeholder, AVATAR).into();
+    };
+    let dot = container(Space::new())
+        .width(7.0)
+        .height(7.0)
+        .style(style::boxed(TEXT_MUTED, BACKGROUND, 3.5));
+    stack![
+        head(handle, AVATAR),
+        container(dot)
+            .align_right(AVATAR + 1.0)
+            .align_bottom(AVATAR + 1.0),
+    ]
+    .into()
+}
 
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let tabs: Vec<&Build> = app.library.builds.iter().filter(|b| b.tab).collect();
@@ -48,14 +72,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     };
     let account = button(
         row![
-            picture(
-                if app.account.is_some() {
-                    icons::AVATAR_ONLINE
-                } else {
-                    icons::AVATAR
-                },
-                22.0
-            ),
+            avatar(app),
             column![
                 text(name).size(11.5).font(SEMIBOLD),
                 text(caption).size(9.5).color(TEXT_MUTED),
