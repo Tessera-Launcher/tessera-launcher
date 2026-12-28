@@ -3,6 +3,8 @@
 use iced::widget::{button, container, pick_list, slider, text_input};
 use iced::{Border, Color, Shadow, Theme, Vector, border, overlay::menu};
 
+use iced::border::Radius;
+
 use crate::theme::*;
 
 pub fn solid(color: Color) -> impl Fn(&Theme) -> container::Style {
@@ -17,6 +19,18 @@ pub fn boxed(background: Color, line: Color, radius: f32) -> impl Fn(&Theme) -> 
             // Даже прозрачная рамка занимает пиксель: без этого пропадают линии.
             width: if line.a > 0.0 { 1.0 } else { 0.0 },
             radius: radius.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// Фон с независимым скруглением каждого угла.
+pub fn rounded(background: Color, radius: Radius) -> impl Fn(&Theme) -> container::Style {
+    move |_| container::Style {
+        background: Some(background.into()),
+        border: Border {
+            radius,
+            ..Default::default()
         },
         ..Default::default()
     }
