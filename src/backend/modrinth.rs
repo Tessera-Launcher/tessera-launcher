@@ -1,15 +1,14 @@
 //! Клиент Modrinth API v2: поиск, версии и скачивание с проверкой SHA-512.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
-use sha2::{Digest, Sha512};
 
-use crate::backend::files;
+use crate::backend::{files, net};
 use crate::model::{InstalledMod, Loader};
 
 const API: &str = "https://api.modrinth.com/v2";
-const USER_AGENT: &str = concat!("Tessera/", env!("CARGO_PKG_VERSION"));
 
 /// Адрес можно подменить переменной окружения (удобно для тестов).
 fn api() -> String {
@@ -47,6 +46,9 @@ struct Project {
 struct Version {
     project_id: String,
     version_number: String,
+    /// release, beta или alpha.
+    #[serde(default)]
+    version_type: String,
     files: Vec<VersionFile>,
     #[serde(default)]
     dependencies: Vec<Dependency>,
@@ -73,15 +75,6 @@ struct Dependency {
     dependency_type: String,
 }
 
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .user_agent(USER_AGENT)
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .read_timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| e.to_string())
-}
-
 async fn get<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
     path: &str,
@@ -92,16 +85,10 @@ async fn get<T: serde::de::DeserializeOwned>(
         url.query_pairs_mut()
             .extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
     }
-    let response = client
-        .get(url)
-        .send()
+    let body = net::bytes(client.get(url))
         .await
-        .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Modrinth: {e}"))?;
-    response
-        .json()
-        .await
-        .map_err(|e| format!("Modrinth прислал непонятный ответ: {e}"))
+    serde_json::from_slice(&body).map_err(|e| format!("Modrinth прислал непонятный ответ: {e}"))
 }
 
 #[derive(Debug, Clone)]
@@ -126,7 +113,7 @@ pub async fn search(search: Search) -> Result<Vec<Hit>, String> {
     let facets = serde_json::to_string(&facets).map_err(|e| e.to_string())?;
 
     let response: SearchResponse = get(
-        &client()?,
+        &net::client()?,
         "/search",
         &[
             ("query", search.text),
@@ -154,11 +141,13 @@ async fn latest(
         ],
     )
     .await?;
-    // API отдаёт версии от новых к старым.
-    versions
-        .into_iter()
-        .next()
-        .ok_or_else(|| format!("{project}: нет версии для {} {mc}", loader.label()))
+    newest(versions).ok_or_else(|| format!("{project}: нет версии для {} {mc}", loader.label()))
+}
+
+/// API отдаёт версии от новых к старым; релиз важнее более свежей беты.
+fn newest(mut versions: Vec<Version>) -> Option<Version> {
+    let release = versions.iter().position(|v| v.version_type == "release");
+    (!versions.is_empty()).then(|| versions.swap_remove(release.unwrap_or(0)))
 }
 
 /// Номера свежих версий для модов, у которых есть обновление.
@@ -167,11 +156,14 @@ pub async fn updates(
     loader: Loader,
     mc: String,
 ) -> Vec<(String, String)> {
-    let Ok(client) = client() else {
+    let Ok(client) = net::client() else {
         return Vec::new();
     };
     let mut found = Vec::new();
     for (slug, version) in installed {
+        if files::is_local(&slug) {
+            continue;
+        }
         if let Ok(newest) = latest(&client, &slug, loader, &mc).await
             && newest.version_number != version
         {
@@ -185,30 +177,92 @@ async fn download(client: &reqwest::Client, file: &VersionFile, dir: &Path) -> R
     if !files::safe_file_name(&file.filename) {
         return Err(format!("Подозрительное имя файла: {}", file.filename));
     }
-    let bytes = client
-        .get(&file.url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| e.to_string())?
-        .bytes()
-        .await
-        .map_err(|e| e.to_string())?;
+    let target = dir.join(&file.filename);
+    let matches = |bytes: &[u8]| files::sha512(bytes).eq_ignore_ascii_case(&file.hashes.sha512);
+    // Уже скачан целым — второй раз не качаем.
+    if tokio::fs::read(&target).await.is_ok_and(|b| matches(&b)) {
+        return Ok(());
+    }
 
-    let actual: String = Sha512::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    if !actual.eq_ignore_ascii_case(&file.hashes.sha512) {
+    let bytes = net::bytes(client.get(&file.url))
+        .await
+        .map_err(|e| format!("{}: {e}", file.filename))?;
+    if !matches(&bytes) {
         return Err(format!("{}: SHA-512 не совпал", file.filename));
     }
 
     tokio::fs::create_dir_all(dir)
         .await
         .map_err(|e| e.to_string())?;
-    tokio::fs::write(dir.join(&file.filename), &bytes)
+    // Сначала во временный файл: обрыв не оставит в mods половину jar.
+    let partial = dir.join(format!("{}.part", file.filename));
+    tokio::fs::write(&partial, &bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::rename(&partial, &target)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Узнаёт на Modrinth jar-файлы по их SHA-512: `(имя файла, мод)`.
+/// Незнакомые файлы в ответ не попадают.
+pub async fn identify(dir: std::path::PathBuf, names: Vec<String>) -> Vec<(String, InstalledMod)> {
+    try_identify(dir, names).await.unwrap_or_default()
+}
+
+async fn try_identify(
+    dir: std::path::PathBuf,
+    names: Vec<String>,
+) -> Result<Vec<(String, InstalledMod)>, String> {
+    let mut hashes = Vec::new();
+    for name in names {
+        if let Some(bytes) = files::read(&dir, &name).await {
+            hashes.push((files::sha512(&bytes), name, bytes.len() as u64));
+        }
+    }
+    if hashes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let client = net::client()?;
+    let request = client
+        .post(format!("{}/version_files", api()))
+        .json(&serde_json::json!({
+            "hashes": hashes.iter().map(|h| &h.0).collect::<Vec<_>>(),
+            "algorithm": "sha512",
+        }));
+    let body = net::bytes(request).await?;
+    let versions: HashMap<String, Version> =
+        serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+    if versions.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<&String> = versions.values().map(|v| &v.project_id).collect();
+    let ids = serde_json::to_string(&ids).map_err(|e| e.to_string())?;
+    let projects: Vec<Project> = get(&client, "/projects", &[("ids", ids)]).await?;
+
+    let mut found = Vec::new();
+    for (hash, name, size) in hashes {
+        let Some(version) = versions.get(&hash) else {
+            continue;
+        };
+        let Some(project) = projects.iter().find(|p| p.id == version.project_id) else {
+            continue;
+        };
+        let item = InstalledMod {
+            slug: project.slug.clone(),
+            name: project.title.clone(),
+            author: String::new(),
+            description: project.description.clone(),
+            version: version.version_number.clone(),
+            size,
+            downloads: project.downloads,
+            file: Some(name.clone()),
+            enabled: true,
+            categories: project.categories.clone(),
+        };
+        found.push((name, item));
+    }
+    Ok(found)
 }
 
 /// Скачивает мод и его обязательные зависимости в `dir`.
@@ -222,7 +276,7 @@ pub async fn install(
     mc: String,
     dir: std::path::PathBuf,
 ) -> Result<Vec<InstalledMod>, String> {
-    let client = client()?;
+    let client = net::client()?;
     let mut queue: Vec<(String, bool)> = wanted.into_iter().map(|slug| (slug, true)).collect();
     let mut seen: Vec<String> = Vec::new();
     let mut result = Vec::new();
