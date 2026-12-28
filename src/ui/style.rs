@@ -1,4 +1,4 @@
-use iced::widget::{button, container, pick_list, slider, text_input};
+use iced::widget::{button, container, pick_list, scrollable, slider, text_input};
 use iced::{Border, Color, Shadow, Theme, Vector, border, overlay::menu};
 
 use iced::border::Radius;
@@ -138,6 +138,33 @@ pub fn select(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     style.background = INPUT.into();
     style.text_color = TEXT;
     style
+}
+
+pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
+    let active = match status {
+        scrollable::Status::Hovered {
+            is_vertical_scrollbar_hovered,
+            ..
+        } => is_vertical_scrollbar_hovered,
+        scrollable::Status::Dragged {
+            is_vertical_scrollbar_dragged,
+            ..
+        } => is_vertical_scrollbar_dragged,
+        scrollable::Status::Active { .. } => false,
+    };
+    let rail = scrollable::Rail {
+        background: None,
+        border: iced::border::rounded(3.0),
+        scroller: scrollable::Scroller {
+            background: if active { TEXT_MUTED } else { LINE_STRONG }.into(),
+            border: iced::border::rounded(3.0),
+        },
+    };
+    scrollable::Style {
+        vertical_rail: rail,
+        horizontal_rail: rail,
+        ..scrollable::default(theme, status)
+    }
 }
 
 pub fn options(theme: &Theme) -> menu::Style {
