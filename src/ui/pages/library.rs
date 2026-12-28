@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
@@ -7,6 +7,7 @@ use crate::message::Message;
 use crate::model::{Build, Loader};
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
+use crate::ui::widgets::scroll;
 use crate::ui::widgets::{
     badge, build_tile, empty, hover, icon, icon_button, labelled, line, mix, search,
 };
@@ -99,7 +100,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         }),
         container(row![filters, Space::new().width(Fill), search].align_y(Center))
             .padding([0.0, PAD]),
-        scrollable(container(cards).padding(iced::Padding {
+        scroll(container(cards).padding(iced::Padding {
             top: 14.0,
             right: PAD,
             bottom: PAD,
