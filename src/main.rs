@@ -13,6 +13,10 @@ mod ui;
 use iced::{Color, Size, application, window};
 use lighty_launcher::prelude::AppState;
 
+const UI_SCALE: f32 = 1.15;
+pub const INITIAL_SIZE: Size = Size::new(1366.0, 650.0);
+pub const MIN_SIZE: Size = Size::new(1100.0, 600.0);
+
 fn main() -> anyhow::Result<()> {
     AppState::init("Tessera")?;
     // Смещение часового пояса надёжно читается только до запуска потоков.
@@ -23,7 +27,7 @@ fn main() -> anyhow::Result<()> {
         .title("Tessera")
         .theme(app::Tessera::theme)
         // Немного увеличиваем весь интерфейс поверх системного масштаба.
-        .scale_factor(|_| 1.15)
+        .scale_factor(|_| UI_SCALE)
         // Прозрачный фон холста: скруглённые углы окна не закрашиваются.
         .style(|_, _| iced::theme::Style {
             background_color: Color::TRANSPARENT,
@@ -31,8 +35,9 @@ fn main() -> anyhow::Result<()> {
         })
         .subscription(app::Tessera::subscription)
         .window(window::Settings {
-            size: Size::new(1366.0, 650.0),
-            min_size: Some(Size::new(1100.0, 600.0)),
+            size: INITIAL_SIZE,
+            min_size: Some(MIN_SIZE),
+            position: window::Position::Centered,
             // Своя шапка окна, как в макете.
             decorations: false,
             transparent: true,
