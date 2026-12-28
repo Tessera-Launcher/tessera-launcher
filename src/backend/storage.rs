@@ -17,7 +17,10 @@ pub fn load() -> (Library, Option<String>) {
         return (Library::starter(), None);
     };
     match serde_json::from_str(&text) {
-        Ok(library) => (library, None),
+        Ok(mut library) => {
+            migrate(&mut library);
+            (library, None)
+        }
         Err(error) => {
             let backup = path.with_extension("json.broken");
             let _ = fs::rename(&path, &backup);
@@ -28,6 +31,16 @@ pub fn load() -> (Library, Option<String>) {
                     backup.display()
                 )),
             )
+        }
+    }
+}
+
+/// Исправляет данные прошлых версий лаунчера.
+fn migrate(library: &mut Library) {
+    for build in &mut library.builds {
+        // В стартовом наборе была несуществующая версия.
+        if build.mc == "1.26.2" {
+            build.mc = "26.2".into();
         }
     }
 }
