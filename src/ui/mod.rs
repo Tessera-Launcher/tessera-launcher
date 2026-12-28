@@ -1,5 +1,3 @@
-//! Сборка окна из частей и всплывающие слои.
-
 #[allow(dead_code)]
 mod icons;
 mod modals;
@@ -21,11 +19,10 @@ use crate::message::{Message, Page};
 use crate::theme::*;
 use widgets::{line, vline};
 
-/// Небольшое скругление обычного окна.
 pub const RADIUS: f32 = 10.0;
 
 pub fn view(app: &Tessera) -> Element<'_, Message> {
-    let radius = if app.window_full { 0.0 } else { RADIUS };
+    let radius = app.radius();
     let page = match (app.page, app.active()) {
         (Page::Build, Some(build)) => pages::build::view(app, build),
         (Page::Settings, _) => pages::settings::view(app),
@@ -42,7 +39,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         nothing()
     });
 
-    // Новый экран чуть поднимается и проявляется из фона.
     let shown = app.anims.value_or(&Anim::Page, 1.0);
     let veil = container(Space::new())
         .width(Fill)
@@ -55,7 +51,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         .width(Fill)
         .height(Fill)
         .padding(Padding::ZERO.top(6.0 * (1.0 - shown)))
-        // Правый нижний угол окна рисует страница.
         .style(style::rounded(
             BACKGROUND,
             iced::border::Radius::default().bottom_right(radius),
@@ -67,7 +62,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         .height(Fill)
         .style(style::boxed(BACKGROUND, Color::TRANSPARENT, radius));
 
-    // Слоёв всегда одно и то же число: иначе iced сбрасывает прокрутку и фокус.
     stack![
         base,
         notifications(app),
@@ -160,9 +154,8 @@ fn toast(app: &Tessera) -> Element<'_, Message> {
         .into()
 }
 
-/// Без системной рамки окно тянут за эти тонкие полоски.
 fn resize_edges<'a>() -> Element<'a, Message> {
-    const EDGE: f32 = 4.0;
+    const EDGE: f32 = 6.0;
     let grip = |width: Length, height: Length, direction, cursor| -> Element<'a, Message> {
         mouse_area(Space::new().width(width).height(height))
             .on_press(Message::ResizeWindow(direction))
