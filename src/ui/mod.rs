@@ -9,7 +9,7 @@ mod titlebar;
 mod widgets;
 
 use iced::mouse::Interaction;
-use iced::widget::{Space, column, container, mouse_area, opaque, row, scrollable, stack, text};
+use iced::widget::{Space, column, container, mouse_area, opaque, row, stack, text};
 use iced::window::Direction;
 use iced::{Bottom, Color, Element, Fill, Length, Padding, Right};
 
@@ -17,6 +17,7 @@ use crate::anim::Anim;
 use crate::app::Tessera;
 use crate::message::{Message, Page};
 use crate::theme::*;
+use crate::ui::widgets::scroll;
 use widgets::{line, vline};
 
 pub const RADIUS: f32 = 10.0;
@@ -84,7 +85,7 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
             .push(line())
             .push(text(item).size(11.5).color(TEXT_SECONDARY));
     }
-    let panel = container(scrollable(list))
+    let panel = container(scroll(list))
         .width(300.0)
         .max_height(360.0)
         .padding(14.0)
