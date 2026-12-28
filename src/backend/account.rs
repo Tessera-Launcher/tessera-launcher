@@ -9,7 +9,7 @@
 
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use lighty_launcher::auth::{
-    AuthProvider, Authenticator, ExposeSecret, MicrosoftAuth, SecretString, UserProfile,
+    AuthError, AuthProvider, Authenticator, ExposeSecret, MicrosoftAuth, SecretString, UserProfile,
 };
 
 use crate::backend::worker;
@@ -62,6 +62,8 @@ pub fn explain(error: &str) -> String {
         "Код входа истёк, нажмите «Войти» ещё раз.".into()
     } else if lower.contains("user cancelled") || lower.contains("authorization_declined") {
         "Вход отменён.".into()
+    } else if lower.contains("network error") {
+        "Нет связи с Microsoft. Проверьте интернет и нажмите «Войти».".into()
     } else if lower.contains("token expired or invalid") {
         "Срок действия токена истёк, войдите заново.".into()
     } else {
@@ -125,8 +127,20 @@ async fn forget_async() {
     let _ = tokio::task::spawn_blocking(forget_sync).await;
 }
 
+/// Сначала пробует сохранённый вход и только потом просит код.
 pub fn sign_in(client_id: String) -> UnboundedReceiver<AuthStep> {
     worker(move |sender| async move {
+        match refreshed(&client_id).await {
+            Ok(Some(profile)) => {
+                let _ = sender.unbounded_send(AuthStep::Done(Box::new(profile)));
+                return;
+            }
+            Err(error) => {
+                let _ = sender.unbounded_send(AuthStep::Failed(error));
+                return;
+            }
+            Ok(None) => {}
+        }
         let mut auth = MicrosoftAuth::new(client_id);
         let code_sender = sender.clone();
         auth.set_device_code_callback(move |code, url| {
@@ -148,36 +162,39 @@ pub fn sign_in(client_id: String) -> UnboundedReceiver<AuthStep> {
     })
 }
 
-/// Новый профиль по сохранённому токену; `None`, если не получилось.
-pub async fn refreshed(client_id: &str) -> Option<UserProfile> {
-    if client_id.is_empty() {
-        return None;
-    }
-    let token = saved_token_async().await?;
+/// Новый профиль по сохранённому токену.
+///
+/// `Ok(None)` — сохранённого входа нет или он отозван (тогда токен удаляется).
+/// `Err` — временный сбой: токен остаётся на месте.
+pub async fn refreshed(client_id: &str) -> Result<Option<UserProfile>, String> {
+    let Some(token) = saved_token_async().await else {
+        return Ok(None);
+    };
     let mut auth = MicrosoftAuth::new(client_id);
-    let profile = auth
-        .authenticate_with_refresh_token(&token, None)
-        .await
-        .ok()?;
-    if let Err(error) = remember_async(&profile).await {
-        eprintln!("{error}");
+    match auth.authenticate_with_refresh_token(&token, None).await {
+        Ok(profile) => {
+            if let Err(error) = remember_async(&profile).await {
+                eprintln!("{error}");
+            }
+            Ok(Some(profile))
+        }
+        Err(AuthError::InvalidToken) => {
+            forget_async().await;
+            Ok(None)
+        }
+        Err(error) => Err(error.to_string()),
     }
-    Some(profile)
 }
 
 /// Тихий вход по сохранённому токену при запуске лаунчера.
-/// Просроченный или отозванный токен просто удаляется: пользователь
-/// увидит кнопку «Войти» и сможет пройти device-code повторно.
 pub fn restore(client_id: String) -> UnboundedReceiver<AuthStep> {
     worker(move |sender| async move {
-        if saved_token_async().await.is_none() {
-            return;
-        }
-        if let Some(profile) = refreshed(&client_id).await {
-            let _ = sender.unbounded_send(AuthStep::Done(Box::new(profile)));
-        } else {
-            forget_async().await;
-        }
+        let step = match refreshed(&client_id).await {
+            Ok(Some(profile)) => AuthStep::Done(Box::new(profile)),
+            Ok(None) => return,
+            Err(error) => AuthStep::Failed(error),
+        };
+        let _ = sender.unbounded_send(step);
     })
 }
 
