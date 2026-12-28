@@ -99,12 +99,21 @@ pub struct Versions {
     pub game: Vec<String>,
     pub loaders: HashMap<(Loader, String), Vec<String>>,
     pub game_error: Option<String>,
+    pub supported: HashMap<Loader, Vec<String>>,
+    pub unsupported: HashMap<Loader, String>,
     pub errors: HashMap<(Loader, String), String>,
 }
 
 impl Versions {
     pub fn of(&self, loader: Loader, mc: &str) -> Option<&Vec<String>> {
         self.loaders.get(&(loader, mc.to_string()))
+    }
+
+    pub fn games(&self, loader: Loader) -> &[String] {
+        match loader {
+            Loader::Vanilla => &self.game,
+            _ => self.supported.get(&loader).map_or(&[], Vec::as_slice),
+        }
     }
 }
 
@@ -504,6 +513,16 @@ impl Tessera {
             tasks.push(Task::perform(versions::minecraft(), Message::GameVersions));
         }
         let (loader, mc) = (form.loader, form.mc.clone());
+        if loader != Loader::Vanilla
+            && !self.versions.game.is_empty()
+            && !self.versions.supported.contains_key(&loader)
+        {
+            let releases = self.versions.game.clone();
+            tasks.push(Task::perform(
+                versions::supported(loader, releases),
+                move |found| Message::Supported(loader, found),
+            ));
+        }
         let complete = self.versions.game.is_empty() || self.versions.game.contains(&mc);
         if loader != Loader::Vanilla
             && complete
@@ -517,6 +536,30 @@ impl Tessera {
             }));
         }
         Task::batch(tasks)
+    }
+
+    fn fit_version(&mut self) {
+        let Some(Modal::Build(form)) = &mut self.modal else {
+            return;
+        };
+        let games = self.versions.games(form.loader);
+        let Some(newest) = games.first() else {
+            return;
+        };
+        let replace =
+            (form.latest && &form.mc != newest) || (form.auto && !games.contains(&form.mc));
+        if !replace {
+            return;
+        }
+        form.mc.clone_from(newest);
+        if java_major(&form.mc) < 17 {
+            form.gc = Gc::G1;
+        }
+        form.loader_version = self
+            .versions
+            .of(form.loader, &form.mc)
+            .and_then(|list| list.first().cloned())
+            .unwrap_or_default();
     }
 
     pub fn form_error(&self, form: &Form) -> Option<&'static str> {
@@ -1133,9 +1176,21 @@ impl Tessera {
                     {
                         form.mc.clone_from(newest);
                     }
+                    self.fit_version();
                     return self.load_versions();
                 }
                 Err(error) => self.versions.game_error = Some(error),
+            },
+            Message::Supported(loader, result) => match result {
+                Ok(list) => {
+                    self.versions.unsupported.remove(&loader);
+                    self.versions.supported.insert(loader, list);
+                    self.fit_version();
+                    return self.load_versions();
+                }
+                Err(error) => {
+                    self.versions.unsupported.insert(loader, error);
+                }
             },
             Message::LoaderVersions(loader, mc, result) => match result {
                 Ok(list) => {
@@ -1157,6 +1212,7 @@ impl Tessera {
             Message::RetryVersions => {
                 self.versions.game_error = None;
                 self.versions.errors.clear();
+                self.versions.unsupported.clear();
                 return self.load_versions();
             }
             Message::JavaScanned(found) => self.java = found,
@@ -1389,6 +1445,8 @@ impl Tessera {
                         .unwrap_or_default();
                 }
                 self.versions.errors.clear();
+                self.versions.unsupported.clear();
+                self.fit_version();
                 return self.load_versions();
             }
             Message::EditBuild(id) => {
@@ -1411,6 +1469,7 @@ impl Tessera {
             }
             Message::Form(field) => {
                 let mut reload = false;
+                let refit = matches!(field, Field::Loader(_));
                 if let Some(Modal::Build(form)) = &mut self.modal {
                     form.confirm_delete = false;
                     match field {
@@ -1445,6 +1504,9 @@ impl Tessera {
                     }
                 }
                 if reload {
+                    if refit {
+                        self.fit_version();
+                    }
                     return self.load_versions();
                 }
             }
