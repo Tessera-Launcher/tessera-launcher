@@ -39,23 +39,14 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         nothing()
     });
 
-    let shown = app.anims.value_or(&Anim::Page, 1.0);
-    let veil = container(Space::new())
-        .width(Fill)
-        .height(Fill)
-        .style(style::solid(Color {
-            a: 0.6 * (1.0 - shown),
-            ..BACKGROUND
-        }));
     let page = container(page)
         .width(Fill)
         .height(Fill)
-        .padding(Padding::ZERO.top(6.0 * (1.0 - shown)))
         .style(style::rounded(
             BACKGROUND,
             iced::border::Radius::default().bottom_right(radius),
         ));
-    body = body.push(stack![page, veil]);
+    body = body.push(page);
 
     let base = container(column![titlebar::view(app), line(), body.height(Fill)])
         .width(Fill)
