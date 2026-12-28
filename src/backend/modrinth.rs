@@ -1,5 +1,3 @@
-//! Клиент Modrinth API v2: поиск, версии и скачивание с проверкой SHA-512.
-
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -10,7 +8,6 @@ use crate::model::{InstalledMod, Loader};
 
 const API: &str = "https://api.modrinth.com/v2";
 
-/// Адрес можно подменить переменной окружения (удобно для тестов).
 fn api() -> String {
     std::env::var("TESSERA_MODRINTH_URL").unwrap_or_else(|_| API.into())
 }
@@ -46,7 +43,6 @@ struct Project {
 struct Version {
     project_id: String,
     version_number: String,
-    /// release, beta или alpha.
     #[serde(default)]
     version_type: String,
     files: Vec<VersionFile>,
@@ -97,7 +93,6 @@ pub struct Search {
     pub loader: Loader,
     pub mc: String,
     pub category: Option<&'static str>,
-    /// downloads, updated или relevance.
     pub index: &'static str,
 }
 
@@ -144,13 +139,11 @@ async fn latest(
     newest(versions).ok_or_else(|| format!("{project}: нет версии для {} {mc}", loader.label()))
 }
 
-/// API отдаёт версии от новых к старым; релиз важнее более свежей беты.
 fn newest(mut versions: Vec<Version>) -> Option<Version> {
     let release = versions.iter().position(|v| v.version_type == "release");
     (!versions.is_empty()).then(|| versions.swap_remove(release.unwrap_or(0)))
 }
 
-/// Номера свежих версий для модов, у которых есть обновление.
 pub async fn updates(
     installed: Vec<(String, String)>,
     loader: Loader,
@@ -179,7 +172,6 @@ async fn download(client: &reqwest::Client, file: &VersionFile, dir: &Path) -> R
     }
     let target = dir.join(&file.filename);
     let matches = |bytes: &[u8]| files::sha512(bytes).eq_ignore_ascii_case(&file.hashes.sha512);
-    // Уже скачан целым — второй раз не качаем.
     if tokio::fs::read(&target).await.is_ok_and(|b| matches(&b)) {
         return Ok(());
     }
@@ -194,7 +186,6 @@ async fn download(client: &reqwest::Client, file: &VersionFile, dir: &Path) -> R
     tokio::fs::create_dir_all(dir)
         .await
         .map_err(|e| e.to_string())?;
-    // Сначала во временный файл: обрыв не оставит в mods половину jar.
     let partial = dir.join(format!("{}.part", file.filename));
     tokio::fs::write(&partial, &bytes)
         .await
@@ -204,8 +195,6 @@ async fn download(client: &reqwest::Client, file: &VersionFile, dir: &Path) -> R
         .map_err(|e| e.to_string())
 }
 
-/// Узнаёт на Modrinth jar-файлы по их SHA-512: `(имя файла, мод)`.
-/// Незнакомые файлы в ответ не попадают.
 pub async fn identify(dir: std::path::PathBuf, names: Vec<String>) -> Vec<(String, InstalledMod)> {
     try_identify(dir, names).await.unwrap_or_default()
 }
@@ -265,10 +254,6 @@ async fn try_identify(
     Ok(found)
 }
 
-/// Скачивает мод и его обязательные зависимости в `dir`.
-///
-/// `present` — slug'и уже скачанных модов, их не трогаем
-/// (кроме самих `wanted`: они всегда берутся свежими).
 pub async fn install(
     wanted: Vec<String>,
     present: Vec<String>,

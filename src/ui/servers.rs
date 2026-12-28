@@ -1,5 +1,3 @@
-//! Выдвижная панель серверов.
-
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 

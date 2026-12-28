@@ -1,5 +1,3 @@
-//! Папка сборки и jar-файлы модов в ней.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,7 +5,6 @@ use std::path::{Path, PathBuf};
 use lighty_launcher::prelude::AppState;
 use sha2::{Digest, Sha512};
 
-/// Имя сборки для lighty: от него зависит папка игры.
 pub fn instance_name(build: u64) -> String {
     format!("build-{build}")
 }
@@ -20,7 +17,6 @@ pub fn mods_dir(build: u64) -> PathBuf {
     instance_dir(build).join("mods")
 }
 
-/// Имя файла из сети не должно выводить за пределы папки mods.
 pub fn safe_file_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
@@ -34,7 +30,6 @@ fn disabled(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Выключенный мод остаётся в папке как `*.jar.disabled`.
 pub fn set_enabled(dir: &Path, file: &str, enabled: bool) -> io::Result<()> {
     let on = dir.join(file);
     let off = disabled(&on);
@@ -56,14 +51,12 @@ pub fn remove(dir: &Path, file: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Метка мода, добавленного руками и не найденного на Modrinth.
 pub const LOCAL: &str = "file:";
 
 pub fn is_local(slug: &str) -> bool {
     slug.starts_with(LOCAL)
 }
 
-/// Jar-файлы папки mods: имя без `.disabled` и включён ли мод.
 pub fn scan(dir: &Path) -> io::Result<Vec<(String, bool)>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -95,7 +88,6 @@ pub fn scan(dir: &Path) -> io::Result<Vec<(String, bool)>> {
     Ok(found)
 }
 
-/// Содержимое мода, включённого или выключенного.
 pub async fn read(dir: &Path, file: &str) -> Option<Vec<u8>> {
     let on = dir.join(file);
     match tokio::fs::read(&on).await {

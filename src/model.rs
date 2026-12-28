@@ -1,6 +1,3 @@
-//! Данные лаунчера, которые сохраняются между запусками.
-//! База данных не нужна: всё лежит в одном `launcher.json`.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -21,7 +18,6 @@ impl Loader {
         }
     }
 
-    /// Имя загрузчика в API Modrinth.
     pub fn slug(self) -> &'static str {
         match self {
             Loader::Fabric => "fabric",
@@ -55,8 +51,6 @@ impl Gc {
     }
 }
 
-/// Мажорная версия Java, которую требует эта версия Minecraft.
-/// Саму Java скачивает lighty по манифесту, это значение только для подписи.
 pub fn java_major(mc: &str) -> u8 {
     let mut parts = mc.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
     let (first, second, third) = (
@@ -75,7 +69,6 @@ pub fn java_major(mc: &str) -> u8 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstalledMod {
-    /// slug проекта на Modrinth.
     pub slug: String,
     pub name: String,
     pub author: String,
@@ -83,10 +76,8 @@ pub struct InstalledMod {
     pub version: String,
     pub size: u64,
     pub downloads: u64,
-    /// Категории Modrinth: по ним работает фильтр.
     #[serde(default)]
     pub categories: Vec<String>,
-    /// Имя jar-файла в папке mods; `None`, пока мод не скачан.
     pub file: Option<String>,
     pub enabled: bool,
 }
@@ -101,7 +92,6 @@ pub struct Build {
     pub mc: String,
     pub memory_gb: u8,
     pub gc: Gc,
-    /// Открыта ли сборка во вкладке.
     pub tab: bool,
     pub last_launch: Option<u64>,
     pub mods: Vec<InstalledMod>,
@@ -126,7 +116,6 @@ impl Build {
 pub struct Server {
     pub address: String,
     pub pinned: bool,
-    /// Сборка, с которой сервер запускается.
     pub build: u64,
 }
 
@@ -134,17 +123,14 @@ pub struct Server {
 pub struct Activity {
     pub time: u64,
     pub text: String,
-    /// Выделенная часть строки: название сборки или мода.
     pub subject: String,
     pub warn: bool,
 }
 
-/// Версия формата `launcher.json`.
 pub const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Library {
-    /// Меньше [`VERSION`] — в файле могли остаться тестовые данные.
     #[serde(default)]
     pub version: u32,
     #[serde(default)]
@@ -152,7 +138,6 @@ pub struct Library {
     pub builds: Vec<Build>,
     pub groups: Vec<String>,
     pub servers: Vec<Server>,
-    /// Azure Application (client) ID для входа через Microsoft.
     #[serde(default)]
     pub client_id: String,
 }
@@ -162,7 +147,6 @@ impl Library {
         self.builds.iter().map(|b| b.id + 1).max().unwrap_or(1)
     }
 
-    /// Пустая библиотека для первого запуска.
     pub fn empty() -> Self {
         Self {
             version: VERSION,
@@ -172,7 +156,6 @@ impl Library {
 }
 
 impl Gc {
-    /// Аргументы JVM, с которыми запускается игра.
     pub fn jvm_flags(self) -> &'static [&'static str] {
         match self {
             Gc::G1 => &["+UseG1GC", "+ParallelRefProcEnabled"],

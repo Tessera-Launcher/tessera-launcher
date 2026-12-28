@@ -1,5 +1,3 @@
-//! Мелкие кусочки и стили, которые нужны в нескольких местах.
-
 use iced::widget::{Button, Container, Space, Svg, button, container, row, svg, text};
 use iced::{Border, Center, Color, Element, Fill};
 
@@ -16,7 +14,6 @@ pub fn icon<'a>(data: &'static [u8], size: f32, color: Color) -> Svg<'a> {
         .style(move |_, _| svg::Style { color: Some(color) })
 }
 
-/// Цветная картинка (логотип, аватар) без перекраски.
 pub fn picture<'a>(data: &'static [u8], size: f32) -> Svg<'a> {
     svg(svg::Handle::from_memory(data)).width(size).height(size)
 }
@@ -29,7 +26,6 @@ pub fn loader_icon(loader: Loader) -> &'static [u8] {
     }
 }
 
-/// Горизонтальная линия в 1 пиксель.
 pub fn divider<'a>() -> Container<'a, Message> {
     container(Space::new())
         .width(Fill)
@@ -40,7 +36,6 @@ pub fn divider<'a>() -> Container<'a, Message> {
         })
 }
 
-/// Вертикальная линия заданной высоты.
 pub fn separator<'a>(height: f32) -> Container<'a, Message> {
     container(Space::new())
         .width(1.0)
@@ -74,7 +69,6 @@ pub fn boxed(
     }
 }
 
-/// Кнопка без фона, подсвечивается при наведении.
 pub fn ghost(
     text_color: Color,
     radius: f32,
@@ -91,7 +85,6 @@ pub fn ghost(
     }
 }
 
-/// Кнопка с рамкой.
 pub fn outline(
     text_color: Color,
     border: Color,
@@ -115,7 +108,6 @@ pub fn outline(
     }
 }
 
-/// Лаймовая кнопка главного действия.
 pub fn primary(_: &iced::Theme, status: button::Status) -> button::Style {
     let background = match status {
         button::Status::Hovered | button::Status::Pressed => colors::ACCENT_HOVER,
@@ -133,7 +125,6 @@ pub fn primary(_: &iced::Theme, status: button::Status) -> button::Style {
     }
 }
 
-/// Квадратная кнопка с одной иконкой.
 pub fn icon_button<'a>(data: &'static [u8], size: f32, on_press: Message) -> Button<'a, Message> {
     button(
         container(icon(data, size * 0.42, colors::TEXT_SECONDARY))
@@ -147,7 +138,6 @@ pub fn icon_button<'a>(data: &'static [u8], size: f32, on_press: Message) -> But
     .on_press(on_press)
 }
 
-/// Маленький счётчик рядом с названием вкладки.
 pub fn counter<'a>(value: usize, active: bool) -> Element<'a, Message> {
     let color = if active {
         colors::TEXT_PRIMARY
@@ -172,7 +162,6 @@ pub fn fill_rounded(color: Color, radius: f32) -> impl Fn(&iced::Theme) -> conta
     boxed(color, Color::TRANSPARENT, radius)
 }
 
-/// Квадратная плитка с буквами: сервер или мод.
 pub fn tile<'a>(letters: String, tone: [u8; 3], size: f32) -> Element<'a, Message> {
     let color = Color::from_rgb8(tone[0], tone[1], tone[2]);
     container(text(letters).size(12.0).font(typography::BOLD).color(color))
@@ -186,7 +175,6 @@ pub fn tile<'a>(letters: String, tone: [u8; 3], size: f32) -> Element<'a, Messag
         .into()
 }
 
-/// Вкладка с подчёркиванием снизу.
 pub fn underline_tab<'a>(
     icon_data: Option<&'static [u8]>,
     label: &'static str,
@@ -231,7 +219,6 @@ pub fn underline_tab<'a>(
     .into()
 }
 
-/// Правильная форма слова после числа: 1 мод, 2 мода, 5 модов.
 pub fn plural_mods(n: usize) -> &'static str {
     match (n % 10, n % 100) {
         (_, 11..=14) => "модов",

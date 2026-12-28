@@ -167,7 +167,6 @@ pub fn view<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> 
     let filtered =
         !query.is_empty() || app.source.is_some() || app.category != data::ALL_CATEGORIES;
 
-    // Рекомендации, пока в сборке мало модов.
     if app.section == Section::Installed && !filtered && installed_count > 0 && installed_count <= 3
     {
         let mut suggested: Vec<&'static Mod> = catalog
@@ -208,7 +207,6 @@ pub fn view<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Message> 
     content.into()
 }
 
-/// Раскладывает карточки по три в ряд.
 fn grid(cards: Vec<Element<'_, Message>>) -> Element<'_, Message> {
     let mut rows = column![].spacing(spacing::GAP);
     let mut cards = cards.into_iter().peekable();

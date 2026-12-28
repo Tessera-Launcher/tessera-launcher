@@ -1,5 +1,3 @@
-//! Настройки самого лаунчера.
-
 use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 use lighty_launcher::prelude::AppState;

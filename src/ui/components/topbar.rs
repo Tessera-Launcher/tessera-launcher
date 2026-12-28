@@ -183,7 +183,6 @@ fn tab(profile: &Profile, active: bool) -> Element<'_, Message> {
     .into()
 }
 
-/// Выпадающий список всех сборок.
 pub fn all_profiles_menu(app: &Tessera) -> Element<'_, Message> {
     let mut list = column![].spacing(2.0);
     for profile in &app.profiles {

@@ -1,6 +1,3 @@
-//! Проверка серверов по протоколу Server List Ping: задержка и число игроков.
-//! SRV-записи не учитываются.
-
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -8,18 +5,15 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const TIMEOUT: Duration = Duration::from_secs(3);
-/// Больше этого честный сервер не присылает (значок + описание).
 const LIMIT: usize = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Status {
     pub ms: u32,
-    /// Игроки сейчас и максимум; `None`, если порт открыт, но статус не отдан.
     pub players: Option<(u32, u32)>,
 }
 
 impl Status {
-    /// «12/100 · 35 ms» или только задержка.
     pub fn label(&self) -> String {
         match self.players {
             Some((online, max)) => format!("{online}/{max} · {} ms", self.ms),
@@ -39,7 +33,6 @@ struct Players {
     max: u32,
 }
 
-/// Разбирает `host`, `host:port` и `[ipv6]:port`.
 pub fn split_address(address: &str) -> (&str, u16) {
     if let Some(rest) = address.strip_prefix('[')
         && let Some((host, tail)) = rest.split_once(']')
@@ -53,7 +46,6 @@ pub fn split_address(address: &str) -> (&str, u16) {
     }
 }
 
-/// `None`, если к серверу не подключиться.
 pub async fn status(address: String) -> Option<Status> {
     let (host, port) = split_address(&address);
     let started = Instant::now();
@@ -105,7 +97,6 @@ fn take_varint(data: &mut &[u8]) -> Option<usize> {
 }
 
 async fn ask(stream: &mut TcpStream, host: &str, port: u16) -> Option<(u32, u32)> {
-    // Рукопожатие: id 0, версия протокола -1 («любая»), адрес, порт, статус.
     let mut handshake = vec![0];
     varint(&mut handshake, u32::MAX);
     varint(&mut handshake, u32::try_from(host.len()).ok()?);
@@ -116,7 +107,6 @@ async fn ask(stream: &mut TcpStream, host: &str, port: u16) -> Option<(u32, u32)
     let mut packet = Vec::new();
     varint(&mut packet, u32::try_from(handshake.len()).ok()?);
     packet.extend(handshake);
-    // Пустой запрос статуса.
     packet.extend([1, 0]);
     stream.write_all(&packet).await.ok()?;
 

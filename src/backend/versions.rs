@@ -1,5 +1,3 @@
-//! Списки версий из официальных источников: Mojang, Fabric и NeoForge.
-
 use serde::Deserialize;
 
 use crate::backend::net;
@@ -38,7 +36,6 @@ struct Maven {
     versions: Vec<String>,
 }
 
-/// Релизы Minecraft, новые в начале.
 pub async fn minecraft() -> Result<Vec<String>, String> {
     let manifest: Manifest = net::json(MOJANG).await?;
     Ok(releases(manifest))
@@ -53,7 +50,6 @@ fn releases(manifest: Manifest) -> Vec<String> {
         .collect()
 }
 
-/// Версии загрузчика для этой версии игры. Первой стоит рекомендуемая.
 pub async fn loader(loader: Loader, mc: String) -> Result<Vec<String>, String> {
     match loader {
         Loader::Vanilla => Ok(Vec::new()),
@@ -70,14 +66,10 @@ pub async fn loader(loader: Loader, mc: String) -> Result<Vec<String>, String> {
 
 fn fabric(entries: Vec<FabricEntry>) -> Vec<String> {
     let mut all: Vec<FabricLoader> = entries.into_iter().map(|e| e.loader).collect();
-    // Сортировка устойчивая: внутри групп порядок остаётся «новые сверху».
     all.sort_by_key(|l| !l.stable);
     all.into_iter().map(|l| l.version).collect()
 }
 
-/// Начало номера NeoForge для версии игры:
-/// `1.21.4` → `21.4.`, `1.21` → `21.0.`, `26.1` → `26.1.0.`.
-/// Для 1.20.1 и старше NeoForge публиковался под другим именем.
 fn neoforge_prefix(mc: &str) -> Option<String> {
     let mut parts = mc.split('.').map(|p| p.parse::<u32>().ok());
     let first = parts.next()??;

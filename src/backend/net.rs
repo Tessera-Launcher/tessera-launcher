@@ -1,5 +1,3 @@
-//! Общий HTTP-клиент с таймаутами и повтором при сбоях сети.
-
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -16,7 +14,6 @@ pub fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Сообщение без длинного адреса, зато с настоящей причиной сбоя.
 fn describe(error: &reqwest::Error) -> String {
     if let Some(status) = error.status() {
         return format!("сервер ответил {status}");
@@ -34,14 +31,12 @@ fn describe(error: &reqwest::Error) -> String {
     format!("{host}: {what}. Проверьте интернет, VPN или прокси и повторите.")
 }
 
-/// Ошибка, после которой есть смысл попробовать ещё раз.
 fn temporary(error: &reqwest::Error) -> bool {
     error
         .status()
         .is_none_or(|s| s.is_server_error() || s.as_u16() == 429)
 }
 
-/// Выполняет запрос и читает тело целиком.
 pub async fn bytes(request: reqwest::RequestBuilder) -> Result<Vec<u8>, String> {
     let mut attempt = 1;
     loop {

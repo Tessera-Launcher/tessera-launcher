@@ -9,8 +9,6 @@ fn path() -> PathBuf {
     AppState::data_dir().join("launcher.json")
 }
 
-/// Читает библиотеку. При первом запуске она пустая.
-/// Испорченный файл не затирается, а откладывается в сторону.
 pub fn load() -> (Library, Option<String>) {
     let path = path();
     let Ok(text) = fs::read_to_string(&path) else {
@@ -35,7 +33,6 @@ pub fn load() -> (Library, Option<String>) {
     }
 }
 
-/// Тестовые сборки всех прошлых версий лаунчера, который создавал их сам.
 const DEMO_BUILDS: [(u64, &str); 13] = [
     (1, "Fabric Opt"),
     (2, "NeoForge Tech"),
@@ -61,14 +58,10 @@ const DEMO_SERVERS: [&str; 6] = [
 ];
 const DEMO_GROUPS: [&str; 4] = ["Оптимизация", "Технические", "Основные", "Серверные"];
 
-/// Один раз убирает тестовые данные из старого файла: остаётся только то,
-/// что добавил пользователь.
-/// Папки сборок на диске не трогаются: в них могут быть миры.
 fn migrate(library: &mut Library) {
     if library.version >= VERSION {
         return;
     }
-    // В истории файла без версии есть записи о тестовых модах.
     if library.version == 0 {
         library.activity.clear();
     }
@@ -87,7 +80,6 @@ fn migrate(library: &mut Library) {
     library
         .servers
         .retain(|s| !DEMO_SERVERS.contains(&s.address.as_str()));
-    // Свой сервер мог быть привязан к убранной сборке.
     let builds = &library.builds;
     match builds.first() {
         Some(first) => {
@@ -106,7 +98,6 @@ pub fn save(library: &Library) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    // Сначала во временный файл, чтобы сбой не оставил половину JSON.
     let temporary = path.with_extension("json.tmp");
     fs::write(&temporary, serde_json::to_string_pretty(library)?)?;
     fs::rename(temporary, path)
@@ -140,7 +131,6 @@ mod tests {
             pinned: true,
             build,
         };
-        // Файл, в котором после первой очистки остался старый набор.
         let mut library = Library {
             version: 1,
             builds: vec![
@@ -164,7 +154,6 @@ mod tests {
         assert_eq!(library.groups, ["Мои"]);
         assert_eq!(library.servers.len(), 1);
         assert_eq!(library.servers[0].build, 9);
-        // Позже пользователь может сам добавить такой же адрес.
         library.servers[0].address = "example.com".into();
         migrate(&mut library);
         assert_eq!(library.servers.len(), 1);

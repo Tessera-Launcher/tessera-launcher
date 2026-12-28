@@ -1,5 +1,3 @@
-//! Небольшие элементы, общие для нескольких экранов.
-
 use iced::widget::{
     Button, Space, Svg, button, column, container, mouse_area, row, svg, text, text_input,
 };
@@ -19,7 +17,6 @@ pub fn icon<'a>(data: &'static [u8], size: f32, color: Color) -> Svg<'a> {
         .style(move |_, _| svg::Style { color: Some(color) })
 }
 
-/// Цветная картинка без перекраски.
 pub fn picture<'a>(data: &'static [u8], size: f32) -> Svg<'a> {
     svg(svg::Handle::from_memory(data)).width(size).height(size)
 }
@@ -40,7 +37,6 @@ pub fn vline<'a>(height: impl Into<Length>) -> Element<'a, Message> {
         .into()
 }
 
-/// Квадратная кнопка с иконкой без фона.
 pub fn icon_button<'a>(data: &'static [u8], size: f32, on_press: Message) -> Button<'a, Message> {
     button(
         container(icon(data, size * 0.5, TEXT_SECONDARY))
@@ -54,7 +50,6 @@ pub fn icon_button<'a>(data: &'static [u8], size: f32, on_press: Message) -> But
     .on_press(on_press)
 }
 
-/// Текст с иконкой слева, для кнопок.
 pub fn labelled<'a>(data: &'static [u8], label: &'a str, color: Color) -> Element<'a, Message> {
     row![
         icon(data, 12.0, color),
@@ -65,7 +60,6 @@ pub fn labelled<'a>(data: &'static [u8], label: &'a str, color: Color) -> Elemen
     .into()
 }
 
-/// Маленькая моноширинная плашка: версия, память.
 pub fn badge<'a>(label: impl text::IntoFragment<'a>) -> Element<'a, Message> {
     container(text(label).size(9.5).font(MONO).color(TEXT_SECONDARY))
         .padding([2.0, 6.0])
@@ -106,7 +100,6 @@ fn emblem(loader: Loader) -> &'static [u8] {
     }
 }
 
-/// Значок окна диалога.
 pub fn cube<'a>(size: f32) -> Element<'a, Message> {
     shaded(
         picture(icons::FABRIC, size * 0.55).into(),
@@ -116,7 +109,6 @@ pub fn cube<'a>(size: f32) -> Element<'a, Message> {
     )
 }
 
-/// Плитка открытой сборки в шапке экрана.
 pub fn pack_tile<'a>(loader: Loader) -> Element<'a, Message> {
     shaded(
         picture(emblem(loader), 18.0).into(),
@@ -126,7 +118,6 @@ pub fn pack_tile<'a>(loader: Loader) -> Element<'a, Message> {
     )
 }
 
-/// Плитка в списке сборок: оттенок зависит от номера сборки.
 pub fn build_tile<'a>(build: &Build) -> Element<'a, Message> {
     const SHADES: [(u32, u32); 5] = [
         (0x3a3d3f, 0x222425),
@@ -144,7 +135,6 @@ pub fn build_tile<'a>(build: &Build) -> Element<'a, Message> {
     )
 }
 
-/// Плитка мода с двумя буквами: «Fabric API» → FA, «Sodium» → So.
 pub fn letters<'a>(name: &str, size: f32) -> Element<'a, Message> {
     let mut words = name.split_whitespace();
     let initials: String = match (words.next(), words.next()) {
@@ -163,7 +153,6 @@ pub fn letters<'a>(name: &str, size: f32) -> Element<'a, Message> {
     )
 }
 
-/// Пустое состояние по центру области.
 pub fn empty<'a>(
     title: &'a str,
     description: impl text::IntoFragment<'a>,
@@ -201,7 +190,6 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
-/// Поле поиска с лупой слева.
 pub fn search<'a>(
     placeholder: &str,
     value: &str,
@@ -228,9 +216,7 @@ pub fn search<'a>(
     .into()
 }
 
-/// Цвет на пути от `from` к `to`.
 pub fn mix(from: Color, to: Color, t: f32) -> Color {
-    // Из прозрачного проявляется сам цвет, без перехода через чёрный.
     let from = if from.a == 0.0 {
         Color { a: 0.0, ..to }
     } else {
@@ -245,7 +231,6 @@ pub fn mix(from: Color, to: Color, t: f32) -> Color {
     }
 }
 
-/// Сообщает, что курсор над элементом.
 pub fn hover<'a>(key: Anim, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     mouse_area(content)
         .on_enter(Message::Hover(key.clone(), true))
@@ -253,7 +238,6 @@ pub fn hover<'a>(key: Anim, content: impl Into<Element<'a, Message>>) -> Element
         .into()
 }
 
-/// Переключатель с плавно ползущим кружком; `t` — от 0 (выкл) до 1 (вкл).
 pub fn switch<'a>(t: f32, width: f32, height: f32, on_press: Message) -> Element<'a, Message> {
     let knob = height - if height > 17.0 { 6.0 } else { 5.0 };
     let gap = (height - knob) / 2.0;

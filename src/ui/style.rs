@@ -1,5 +1,3 @@
-//! Стили виджетов.
-
 use iced::widget::{button, container, pick_list, slider, text_input};
 use iced::{Border, Color, Shadow, Theme, Vector, border, overlay::menu};
 
@@ -16,7 +14,6 @@ pub fn boxed(background: Color, line: Color, radius: f32) -> impl Fn(&Theme) -> 
         background: Some(background.into()),
         border: Border {
             color: line,
-            // Даже прозрачная рамка занимает пиксель: без этого пропадают линии.
             width: if line.a > 0.0 { 1.0 } else { 0.0 },
             radius: radius.into(),
         },
@@ -24,7 +21,6 @@ pub fn boxed(background: Color, line: Color, radius: f32) -> impl Fn(&Theme) -> 
     }
 }
 
-/// Фон с независимым скруглением каждого угла.
 pub fn rounded(background: Color, radius: Radius) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
         background: Some(background.into()),
@@ -36,7 +32,6 @@ pub fn rounded(background: Color, radius: Radius) -> impl Fn(&Theme) -> containe
     }
 }
 
-/// Плавающее окно: меню, диалог, подсказка.
 pub fn floating(
     background: Color,
     line: Color,
@@ -64,7 +59,6 @@ fn plain(background: Option<Color>, text: Color, radius: f32) -> button::Style {
     }
 }
 
-/// Без фона, подсвечивается при наведении.
 pub fn ghost(text: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
@@ -72,7 +66,6 @@ pub fn ghost(text: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
     }
 }
 
-/// Кнопка выбора: выбранная залита.
 pub fn chip(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let hovered = status == button::Status::Hovered;
@@ -100,7 +93,6 @@ pub fn filled(background: Color, text: Color) -> impl Fn(&Theme, button::Status)
     }
 }
 
-/// Главное действие: светлая кнопка.
 pub fn primary(_: &Theme, status: button::Status) -> button::Style {
     let background = match status {
         button::Status::Hovered | button::Status::Pressed => PRIMARY_HOVER,
@@ -130,7 +122,6 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     style
 }
 
-/// Выпадающий список как обычный текст («Все категории ▾»).
 pub fn dropdown(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     let mut style = pick_list::default(theme, status);
     let hovered = !matches!(status, pick_list::Status::Active);
@@ -142,7 +133,6 @@ pub fn dropdown(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     style
 }
 
-/// Выпадающий список внутри формы.
 pub fn select(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     let mut style = dropdown(theme, status);
     style.background = INPUT.into();
@@ -173,7 +163,6 @@ pub fn memory_slider(theme: &Theme, status: slider::Status) -> slider::Style {
     style
 }
 
-/// Поле без собственного фона: рамку рисует обёртка с иконкой.
 pub fn bare_input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let mut style = input(theme, status);
     style.background = Color::TRANSPARENT.into();

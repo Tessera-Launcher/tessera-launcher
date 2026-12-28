@@ -1,5 +1,3 @@
-//! Вкладка «Обзор»: моды сборки, быстрый сервер и недавние действия.
-
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Center, Color, Element, Fill, FillPortion};
 
@@ -11,7 +9,6 @@ use crate::theme::*;
 use crate::ui::widgets::{labelled, letters, line, switch};
 use crate::ui::{icons, style};
 
-/// Заголовок карточки с мелкой пометкой.
 pub fn title<'a>(label: &'a str, kicker: &'a str) -> Element<'a, Message> {
     row![
         text(label).size(12.0).font(SEMIBOLD),

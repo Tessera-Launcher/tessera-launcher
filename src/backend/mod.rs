@@ -1,5 +1,3 @@
-//! Всё, что работает с диском и сетью. Интерфейс сюда только обращается.
-
 pub mod account;
 pub mod files;
 pub mod game;
@@ -10,7 +8,6 @@ pub mod storage;
 pub mod system;
 pub mod versions;
 
-/// Открывает ссылку или папку системной программой.
 pub fn open(target: &str) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer");
@@ -20,13 +17,10 @@ pub fn open(target: &str) -> std::io::Result<()> {
     let mut command = std::process::Command::new("xdg-open");
 
     let mut child = command.arg(target).spawn()?;
-    // Дожидаемся в фоне, чтобы не оставлять зомби-процесс.
     std::thread::spawn(move || child.wait());
     Ok(())
 }
 
-/// Запускает async-задачу в отдельном потоке и отдаёт её сообщения потоком.
-/// Так будущим из lighty не нужно быть `Send`.
 pub fn worker<T, F, Fut>(job: F) -> iced::futures::channel::mpsc::UnboundedReceiver<T>
 where
     T: Send + 'static,

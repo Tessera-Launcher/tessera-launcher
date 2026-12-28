@@ -1,5 +1,3 @@
-//! Цвета и шрифты макета в одном месте.
-
 use iced::font::Weight;
 use iced::{Color, Font};
 

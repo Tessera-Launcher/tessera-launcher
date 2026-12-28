@@ -1,5 +1,3 @@
-//! Вкладка «Контент»: установленные моды и каталог Modrinth.
-
 use iced::widget::{Space, button, column, container, pick_list, row, text};
 use iced::{Center, Color, Element, Fill};
 
@@ -88,7 +86,6 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     column![toolbar, body].spacing(12.0).into()
 }
 
-/// Фильтр в виде текста со стрелкой, по ширине выбранного значения.
 fn dropdown<'a>(
     options: impl std::borrow::Borrow<[&'static str]> + 'a,
     selected: &'static str,
@@ -247,7 +244,6 @@ fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> Element<'a, M
         12.0,
     ));
 
-    // При наведении карточка приподнимается на пиксель.
     let lifted = container(body).padding(iced::Padding {
         top: 1.0 - data.hover,
         bottom: data.hover,

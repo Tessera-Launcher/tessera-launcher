@@ -9,7 +9,6 @@ use crate::theme::{spacing, typography};
 use crate::ui::components::common::{boxed, divider, icon, icon_button, outline, tile};
 use crate::ui::icons;
 
-/// Две буквы для плитки мода: «Fabric API» → FA, «Sodium» → So.
 pub fn initials(name: &str) -> String {
     let mut words = name.split_whitespace();
     match (words.next(), words.next()) {
@@ -208,7 +207,6 @@ pub fn view<'a>(
             ));
         }
         if !missing.is_empty() {
-            // Установка самого мода доберёт недостающее, а выключенное включаем.
             let message = missing
                 .iter()
                 .find(|slug| is_installed(slug))
@@ -280,7 +278,6 @@ pub fn view<'a>(
         spacing::RADIUS_CARD,
     ));
 
-    // Карточка с раскрытыми деталями растёт по содержимому.
     if details {
         card.into()
     } else {
@@ -288,7 +285,6 @@ pub fn view<'a>(
     }
 }
 
-/// Узкая карточка для блока «Рекомендуемые».
 pub fn suggestion<'a>(item: &'static Mod) -> Element<'a, Message> {
     let content = row![
         tile(initials(item.name), item.tone, 30.0),

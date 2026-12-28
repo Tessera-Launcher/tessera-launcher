@@ -1,12 +1,3 @@
-//! Вход через Microsoft (device code) и хранение refresh-токена в связке ключей.
-//!
-//! Важно: `keyring` через Secret Service (`zbus`) использует блокирующий API,
-//! который внутри создаёт собственный Tokio runtime и вызывает `block_on`.
-//! Если вызвать его из async-задачи Tokio, процесс паникует:
-//!     Cannot start a runtime from within a runtime.
-//! Поэтому все обращения к keyring из async-кода идут через
-//! `tokio::task::spawn_blocking`.
-
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use lighty_launcher::auth::{
     AuthError, AuthProvider, Authenticator, ExposeSecret, MicrosoftAuth, SecretString, UserProfile,
@@ -14,10 +5,6 @@ use lighty_launcher::auth::{
 
 use crate::backend::worker;
 
-/// Публичный Azure Application (client) ID, одобренный Mojang для доступа к
-/// Minecraft Services (приложение Prism Launcher). Работает с личными
-/// Microsoft-аккаунтами через endpoint `/consumers`, который использует
-/// `lighty-auth`.
 pub const DEFAULT_CLIENT_ID: &str = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb";
 
 const SERVICE: &str = "tessera-launcher";
@@ -30,7 +17,6 @@ pub enum AuthStep {
     Failed(String),
 }
 
-/// Встроенный ID; переменная окружения оставлена для своего приложения.
 pub fn resolve_client_id() -> String {
     std::env::var("TESSERA_CLIENT_ID")
         .ok()
@@ -39,7 +25,6 @@ pub fn resolve_client_id() -> String {
         .unwrap_or_else(|| DEFAULT_CLIENT_ID.to_string())
 }
 
-/// Переводит ошибки Microsoft / Xbox / Minecraft в понятное сообщение.
 pub fn explain(error: &str) -> String {
     let lower = error.to_lowercase();
     if lower.contains("doesn't own minecraft")
@@ -81,8 +66,6 @@ fn remember_token_sync(token: &str) -> Result<(), String> {
         .map_err(|e| format!("Не удалось сохранить вход: {e}"))
 }
 
-/// Async-версия для использования внутри Tokio: блокирующий вызов keyring
-/// уходит в blocking-pool, чтобы `zbus` не пытался вложить свой runtime.
 async fn remember_async(profile: &UserProfile) -> Result<(), String> {
     let token = match &profile.provider {
         AuthProvider::Microsoft {
@@ -114,11 +97,6 @@ fn forget_sync() {
     let _ = entry().and_then(|e| e.delete_credential());
 }
 
-/// Синхронная версия. Не вызывать из async-контекста напрямую —
-/// см. `forget_async`.
-///
-/// Выполняется синхронно, чтобы удаление старого токена не перезаписало
-/// свежий токен, сохранённый только что вошедшим пользователем.
 pub fn forget() {
     forget_sync();
 }
@@ -127,7 +105,6 @@ async fn forget_async() {
     let _ = tokio::task::spawn_blocking(forget_sync).await;
 }
 
-/// Сначала пробует сохранённый вход и только потом просит код.
 pub fn sign_in(client_id: String) -> UnboundedReceiver<AuthStep> {
     worker(move |sender| async move {
         match refreshed(&client_id).await {
@@ -162,10 +139,6 @@ pub fn sign_in(client_id: String) -> UnboundedReceiver<AuthStep> {
     })
 }
 
-/// Новый профиль по сохранённому токену.
-///
-/// `Ok(None)` — сохранённого входа нет или он отозван (тогда токен удаляется).
-/// `Err` — временный сбой: токен остаётся на месте.
 pub async fn refreshed(client_id: &str) -> Result<Option<UserProfile>, String> {
     let Some(token) = saved_token_async().await else {
         return Ok(None);
@@ -186,7 +159,6 @@ pub async fn refreshed(client_id: &str) -> Result<Option<UserProfile>, String> {
     }
 }
 
-/// Тихий вход по сохранённому токену при запуске лаунчера.
 pub fn restore(client_id: String) -> UnboundedReceiver<AuthStep> {
     worker(move |sender| async move {
         let step = match refreshed(&client_id).await {

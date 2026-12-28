@@ -128,7 +128,6 @@ fn play_button<'a>(app: &'a Tessera, profile: &'a Profile) -> Element<'a, Messag
 }
 
 fn progress_rail<'a>(progress: f32) -> Element<'a, Message> {
-    // FillPortion не должен быть нулевым, поэтому ограничиваем 1..=99.
     let done = (progress as u16).clamp(1, 99);
 
     let bar = row![

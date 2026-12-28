@@ -1,5 +1,3 @@
-//! Установка и запуск Minecraft через lighty-launcher.
-
 use std::io::Write;
 
 use iced::futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -15,7 +13,6 @@ use crate::model::{Build, Gc, Loader};
 
 #[derive(Debug, Clone)]
 pub enum GameEvent {
-    /// Что сейчас происходит и доля выполненного (0..=1), если известна.
     Stage(&'static str, Option<f32>),
     Started(u32),
     Line(String),
@@ -31,9 +28,7 @@ pub struct Request {
     pub mc: String,
     pub memory_gb: u8,
     pub gc: Gc,
-    /// Нужен, чтобы перед запуском обновить токен доступа.
     pub client_id: String,
-    /// Сервер, к которому подключиться сразу после запуска.
     pub server: Option<String>,
 }
 
@@ -66,7 +61,6 @@ impl Request {
     }
 }
 
-/// `--quickPlayMultiplayer` появился в 1.20; раньше были `--server` и `--port`.
 fn server_arguments(mc: &str, address: &str) -> Vec<(&'static str, String)> {
     let minor = mc.split('.').nth(1).and_then(|p| p.parse::<u32>().ok());
     if mc.starts_with("1.") && minor.is_some_and(|m| m < 20) {
@@ -77,7 +71,6 @@ fn server_arguments(mc: &str, address: &str) -> Vec<(&'static str, String)> {
     }
 }
 
-/// Копия вывода игры в `logs/tessera-launch.log` папки сборки.
 fn log_file(build: u64) -> Option<std::fs::File> {
     let dir = files::instance_dir(build).join("logs");
     std::fs::create_dir_all(&dir).ok()?;
@@ -95,7 +88,6 @@ impl Progress {
         *self = Self { total, done: 0 };
     }
 
-    /// Доля; `None`, если проценты не изменились (чтобы не заваливать интерфейс).
     fn add(&mut self, bytes: u64) -> Option<f32> {
         let before = self.done * 100 / self.total.max(1);
         self.done += bytes;
@@ -118,7 +110,6 @@ async fn forward(
     loop {
         let event = match events.next().await {
             Ok(event) => event,
-            // Отставание не страшно, а закрытая шина — конец работы.
             Err(error) if error.to_string().to_lowercase().contains("closed") => break,
             Err(_) => continue,
         };
@@ -146,7 +137,6 @@ async fn forward(
             Event::InstanceLaunched(launched) => Some(GameEvent::Started(launched.pid)),
             Event::ConsoleOutput(output) => {
                 if let Some(file) = &mut log {
-                    // Лог не должен мешать игре, поэтому ошибки записи пропускаем.
                     let _ = writeln!(file, "{}", output.line);
                 }
                 Some(GameEvent::Line(output.line))
@@ -173,7 +163,6 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
         let forwarder = tokio::spawn(forward(bus.clone(), sender.clone(), ready, log));
         let _ = subscribed.await;
         let _ = sender.unbounded_send(GameEvent::Stage("Проверка аккаунта", None));
-        // Токен доступа живёт сутки, поэтому по возможности берём свежий.
         let profile = account::refreshed(&request.client_id)
             .await
             .ok()
@@ -202,7 +191,6 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
         }
 
         match builder.run().await {
-            // Игра запущена: ждём, пока пересыльщик увидит её закрытие.
             Ok(()) => {
                 let _ = forwarder.await;
             }
@@ -214,7 +202,6 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
     })
 }
 
-/// Просит игру закрыться.
 pub async fn stop(request: Request, pid: u32) -> Result<(), String> {
     request
         .version()

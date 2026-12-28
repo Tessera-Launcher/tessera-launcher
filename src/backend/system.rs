@@ -1,13 +1,8 @@
-//! Сколько памяти в компьютере и сколько из неё можно отдать игре.
-
-/// Столько оставляем системе и самой Java сверх кучи.
 const RESERVED_GB: u32 = 2;
-/// Предел ползунка, если объём памяти узнать не удалось.
 const FALLBACK_MAX: u8 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Memory {
-    /// Объём оперативной памяти в гигабайтах; `None`, если неизвестен.
     pub total: Option<u32>,
 }
 
@@ -18,14 +13,12 @@ impl Memory {
         }
     }
 
-    /// Больше этого выделить нельзя.
     pub fn max(self) -> u8 {
         self.total.map_or(FALLBACK_MAX, |total| {
             u8::try_from(total.saturating_sub(RESERVED_GB).max(1)).unwrap_or(u8::MAX)
         })
     }
 
-    /// Половина памяти, но не больше 8 ГБ: дальше растут только паузы сборщика.
     pub fn recommended(self) -> u8 {
         let half = self.total.map_or(4, |total| (total / 2).clamp(1, 8) as u8);
         half.min(self.max())
@@ -36,8 +29,6 @@ impl Memory {
     }
 }
 
-/// Система видит чуть меньше установленного (часть забирает железо),
-/// поэтому округляем до ближайшего гигабайта.
 fn gigabytes(bytes: u64) -> u32 {
     const GB: u64 = 1 << 30;
     u32::try_from((bytes + GB / 2) / GB).unwrap_or(u32::MAX)
@@ -66,7 +57,6 @@ fn total_bytes() -> Option<u64> {
 
 #[cfg(target_os = "windows")]
 fn total_bytes() -> Option<u64> {
-    /// `MEMORYSTATUSEX` из WinAPI.
     #[repr(C)]
     struct Status {
         length: u32,
@@ -83,10 +73,8 @@ fn total_bytes() -> Option<u64> {
     unsafe extern "system" {
         fn GlobalMemoryStatusEx(status: *mut Status) -> i32;
     }
-    // SAFETY: все поля — целые числа, нули для них допустимы.
     let mut status: Status = unsafe { std::mem::zeroed() };
     status.length = size_of::<Status>() as u32;
-    // SAFETY: структура нужного размера, и `length` заполнен, как требует API.
     let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
     (ok != 0).then_some(status.total_physical)
 }

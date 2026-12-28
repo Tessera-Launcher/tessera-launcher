@@ -1,5 +1,3 @@
-//! Пока только показывает настройки; меняются они через шестерёнку.
-
 use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill};
 

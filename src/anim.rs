@@ -1,5 +1,3 @@
-//! Короткие переходы: подсветка при наведении, переключатели, появление окон.
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -29,7 +27,6 @@ fn timed(state: bool, millis: u64) -> Animation<bool> {
 }
 
 impl Animations {
-    /// Плавно переводит элемент в новое состояние.
     pub fn set(&mut self, key: Anim, on: bool) {
         let millis = match key {
             Anim::Drawer => 180,
@@ -42,13 +39,11 @@ impl Animations {
             .go_mut(on, Instant::now());
     }
 
-    /// Проигрывает появление с начала.
     pub fn appear(&mut self, key: Anim) {
         self.0
             .insert(key, timed(false, 180).go(true, Instant::now()));
     }
 
-    /// Положение перехода от 0 до 1; `rest` — если анимации ещё не было.
     pub fn value_or(&self, key: &Anim, rest: f32) -> f32 {
         self.0
             .get(key)

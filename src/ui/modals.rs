@@ -1,5 +1,3 @@
-//! Диалоги поверх окна.
-
 use iced::widget::{Space, button, column, container, pick_list, row, slider, text, text_input};
 use iced::{Center, Color, Element, Fill, Length};
 
@@ -12,7 +10,6 @@ use crate::ui::{icons, style};
 
 const WIDTH: f32 = 460.0;
 
-/// Пункт списка Java: «Java 21 (G1GC)».
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Java(u8, Gc);
 
@@ -136,7 +133,6 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
         );
     }
 
-    // Списки приходят из сети; без неё версию можно ввести руками.
     let version: Element<'a, Message> = if form.loader == Loader::Vanilla {
         input(
             "не нужна",

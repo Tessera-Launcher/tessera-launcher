@@ -1,4 +1,3 @@
-/// all the launcher's colors are stored here, so you don't have to change them manually
 use iced::Color;
 
 pub const BACKGROUND: Color = Color::from_rgb8(0x0d, 0x0f, 0x0e);
@@ -23,7 +22,6 @@ pub const SAGE: Color = Color::from_rgb8(0x8f, 0xb0, 0x76);
 pub const WARNING: Color = Color::from_rgb8(0xf2, 0xbf, 0x57);
 pub const DANGER: Color = Color::from_rgb8(0xe0, 0x6c, 0x75);
 
-/// Тот же цвет, но полупрозрачный.
 pub const fn alpha(color: Color, a: f32) -> Color {
     Color { a, ..color }
 }

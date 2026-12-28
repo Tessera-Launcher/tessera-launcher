@@ -1,5 +1,3 @@
-//! Главное окно: верхняя панель, серверы, открытая сборка и всплывающие окна.
-
 use iced::alignment::{Horizontal, Vertical};
 use iced::overlay::menu;
 use iced::widget::{
@@ -43,7 +41,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     .height(Fill)
     .style(fill(colors::BACKGROUND));
 
-    // stack всегда один и тот же, чтобы не сбрасывались прокрутка и фокус.
     let mut layers = stack![base];
 
     if app.all_profiles_open {
@@ -156,7 +153,6 @@ fn empty<'a>() -> Element<'a, Message> {
     .into()
 }
 
-// Стили полей ввода и выпадающих списков.
 
 pub fn input_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let mut style = text_input::default(theme, status);

@@ -1,5 +1,3 @@
-//! Экран «Все сборки».
-
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 
@@ -187,7 +185,6 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 
     let content = column![top, line(), chips].spacing(9.0);
 
-    // Нажатие по самой карточке открывает сборку.
     let lit = if active { 1.0 } else { t };
     let body = mouse_area(
         container(content)

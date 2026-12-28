@@ -1,6 +1,3 @@
-//! Демонстрационные данные из макета. Когда появится настоящая логика
-//! (lighty-launcher, Modrinth, CurseForge), этот файл можно будет заменить.
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Loader {
     Fabric,
@@ -101,7 +98,6 @@ pub struct Mod {
     pub depends_on: &'static [&'static str],
     pub conflicts_with: &'static [&'static str],
     pub desc: &'static str,
-    /// Цвет плитки с буквами (RGB).
     pub tone: [u8; 3],
 }
 
@@ -111,7 +107,6 @@ pub struct Server {
     pub ping: u32,
     pub online: bool,
     pub pinned: bool,
-    /// id сборки, с которой запускается сервер.
     pub profile: usize,
     pub tone: [u8; 3],
 }
@@ -213,7 +208,6 @@ pub fn find_mod(loader: Loader, slug: &str) -> Option<&'static Mod> {
     MODS.iter().find(|m| m.loader == loader && m.slug == slug)
 }
 
-/// Версии загрузчика, доступные в настройках.
 pub fn loader_versions(loader: Loader, mc: &str) -> &'static [&'static str] {
     match (loader, mc) {
         (Loader::Fabric, "1.21.4") => &["0.16.10", "0.16.9"],

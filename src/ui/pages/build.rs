@@ -1,5 +1,3 @@
-//! Открытая сборка: шапка, вкладки и их содержимое.
-
 use iced::widget::{Space, button, column, container, progress_bar, row, scrollable, text};
 use iced::{Center, Color, Element, Fill};
 
@@ -99,7 +97,6 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     top = top.push(column![tabs, line()]);
 
     let body: Element<'a, Message> = match app.tab {
-        // Обзор и логи занимают всю высоту и прокручиваются внутри.
         Tab::Overview => container(overview::view(app, build))
             .padding(padding(12.0))
             .height(Fill)
