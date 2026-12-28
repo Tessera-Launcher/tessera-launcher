@@ -110,7 +110,9 @@ fn module_row<'a>(
     build: &'a Build,
     item: &'a InstalledMod,
 ) -> Element<'a, Message> {
-    let version = if item.version.is_empty() {
+    let version = if crate::backend::files::is_local(&item.slug) {
+        "локальный файл"
+    } else if item.version.is_empty() {
         "версия подберётся при запуске"
     } else {
         &item.version
@@ -183,7 +185,7 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
                 .map(|b| format!("{} {}", b.name, b.mc))
                 .unwrap_or_default();
             match app.online.get(&server.address) {
-                Some(Some(ms)) => note.push_str(&format!(" · {ms} ms")),
+                Some(Some(status)) => note.push_str(&format!(" · {}", status.label())),
                 Some(None) => note.push_str(" · не отвечает"),
                 None => {}
             }
