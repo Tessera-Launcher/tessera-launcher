@@ -162,6 +162,13 @@ fn installed<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 }
 
 fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
+    if build.loader == Loader::Vanilla {
+        return empty(
+            "Vanilla не поддерживает моды",
+            "Выберите Fabric или NeoForge в настройках сборки.",
+            None,
+        );
+    }
     if let Some(error) = &app.catalog.error {
         return empty(
             "Каталог не загрузился",
@@ -188,7 +195,18 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     if cards.is_empty() {
         return empty("Ничего не найдено", "Попробуйте другой запрос.", None);
     }
-    grid(cards)
+    column![
+        text(format!(
+            "Только моды для {} {}",
+            build.loader.label(),
+            build.mc
+        ))
+        .size(10.5)
+        .color(TEXT_MUTED),
+        grid(cards),
+    ]
+    .spacing(8.0)
+    .into()
 }
 
 struct Card<'a> {
