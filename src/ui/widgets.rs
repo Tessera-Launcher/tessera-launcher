@@ -1,5 +1,7 @@
+use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{
-    Button, Space, Svg, button, column, container, image, mouse_area, row, svg, text, text_input,
+    Button, Scrollable, Space, Svg, button, column, container, image, mouse_area, row, scrollable,
+    svg, text, text_input,
 };
 use iced::{Center, Color, Element, Fill, Gradient, Length, gradient};
 
@@ -29,6 +31,14 @@ pub fn head<'a>(handle: &image::Handle, size: f32) -> Element<'a, Message> {
         .filter_method(image::FilterMethod::Nearest)
         .border_radius(size / 4.0)
         .into()
+}
+
+pub fn scroll<'a>(content: impl Into<Element<'a, Message>>) -> Scrollable<'a, Message> {
+    scrollable(content)
+        .direction(Direction::Vertical(
+            Scrollbar::new().width(5).scroller_width(5).margin(2),
+        ))
+        .style(style::scroll)
 }
 
 pub fn line<'a>() -> Element<'a, Message> {
