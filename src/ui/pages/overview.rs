@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, row, scrollable, text};
+use iced::widget::{Space, button, column, container, row, text};
 use iced::{Center, Color, Element, Fill, FillPortion};
 
 use crate::anim::Anim;
@@ -6,6 +6,7 @@ use crate::app::{Tessera, clock};
 use crate::message::{Message, Tab};
 use crate::model::{Build, InstalledMod, Server};
 use crate::theme::*;
+use crate::ui::widgets::scroll;
 use crate::ui::widgets::{labelled, line, logo, switch};
 use crate::ui::{icons, style};
 
@@ -96,7 +97,7 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         for item in &build.mods {
             list = list.push(module_row(app, build, item));
         }
-        scrollable(list).height(Fill).into()
+        scroll(list).height(Fill).into()
     };
 
     panel(head.into(), body).height(Fill).into()
@@ -250,7 +251,7 @@ fn activity(app: &Tessera) -> Element<'_, Message> {
     }
     panel(
         title("Недавние действия", "LOG"),
-        scrollable(list).width(Fill).height(Fill).into(),
+        scroll(list).width(Fill).height(Fill).into(),
     )
     .height(Fill)
     .into()
