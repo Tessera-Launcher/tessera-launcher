@@ -103,6 +103,12 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
     opaque(mouse_area(placed).on_press(Message::ToggleNotifications))
 }
 
+pub const PAGE_SCROLL: &str = "page";
+
+pub fn scroll_to_top() -> iced::Task<Message> {
+    iced::widget::operation::snap_to(PAGE_SCROLL, iced::widget::scrollable::RelativeOffset::START)
+}
+
 fn modal(app: &Tessera, radius: f32) -> Element<'_, Message> {
     let Some(modal) = &app.modal else {
         return nothing();
