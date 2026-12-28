@@ -744,7 +744,11 @@ impl Tessera {
 
         match form.id {
             None => {
-                let id = self.library.next_id();
+                // Папка убранной сборки могла остаться на диске: её не занимаем.
+                let mut id = self.library.next_id();
+                while files::instance_dir(id).exists() {
+                    id += 1;
+                }
                 self.library.builds.push(Build {
                     id,
                     name: form.name,
@@ -1321,11 +1325,14 @@ impl Tessera {
             Message::CloseModal => self.close_overlay(),
 
             Message::NewServer => {
-                if let Some(build) = self.current.or(self.library.builds.first().map(|b| b.id)) {
-                    self.modal = Some(Modal::Server {
-                        address: String::new(),
-                        build,
-                    });
+                match self.current.or(self.library.builds.first().map(|b| b.id)) {
+                    Some(build) => {
+                        self.modal = Some(Modal::Server {
+                            address: String::new(),
+                            build,
+                        });
+                    }
+                    None => self.notify("Сначала создайте сборку"),
                 }
             }
             Message::ServerAddress(text) => {
