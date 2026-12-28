@@ -22,6 +22,11 @@ pub fn view(app: &Tessera, shown: f32) -> Element<'_, Message> {
     .padding([0.0, 6.0]);
 
     let mut list = column![header].spacing(4.0).padding([8.0, 8.0]);
+    if app.library.servers.is_empty() {
+        list = list.push(
+            container(text("Серверов пока нет.").size(11.0).color(TEXT_MUTED)).padding([8.0, 6.0]),
+        );
+    }
     for (title, pinned) in [("ЗАКРЕПЛЁННЫЕ", true), ("НЕДАВНИЕ", false)] {
         let mut group =
             column![container(text(title).size(10.5).color(TEXT_MUTED)).padding([8.0, 6.0])]
