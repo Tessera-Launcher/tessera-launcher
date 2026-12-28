@@ -1,7 +1,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use iced::Color;
 use iced::keyboard::{self, Key, key::Named};
+use iced::theme::{Palette, palette::Extended};
 use iced::widget::image;
 use iced::{Element, Point, Size, Subscription, Task, Theme, window};
 use lighty_launcher::auth::UserProfile;
@@ -321,7 +323,12 @@ impl Tessera {
     }
 
     pub fn theme(&self) -> Theme {
-        Theme::Dark
+        Theme::custom_with_fn("Tessera", Palette::DARK, |palette| {
+            let mut extended = Extended::generate(palette);
+            extended.background.weak.color = Color::TRANSPARENT;
+            extended.background.strongest.color = crate::theme::LINE_STRONG;
+            extended
+        })
     }
 
     pub fn view(&self) -> Element<'_, Message> {
