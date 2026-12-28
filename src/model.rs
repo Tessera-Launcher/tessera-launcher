@@ -25,15 +25,6 @@ impl Loader {
             Loader::Vanilla => "minecraft",
         }
     }
-
-    pub fn default_version(self, mc: &str) -> &'static str {
-        match (self, mc) {
-            (Loader::Fabric, _) => "0.16.10",
-            (Loader::NeoForge, "1.21.1") => "21.1.72",
-            (Loader::NeoForge, "1.21.4") => "21.4.118",
-            _ => "",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
