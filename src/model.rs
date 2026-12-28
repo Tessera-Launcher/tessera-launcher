@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Loader {
     Fabric,
     NeoForge,
@@ -234,7 +234,7 @@ impl Library {
                 "Redstone Playground",
                 "Технические",
                 Loader::Vanilla,
-                "1.26.2",
+                "26.2",
                 false,
             ),
             build(7, "Cobblemon", "Основные", Loader::Fabric, "1.21.1", false),
