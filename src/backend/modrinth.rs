@@ -29,6 +29,7 @@ pub struct Hit {
 #[derive(Debug, Deserialize)]
 struct SearchResponse {
     hits: Vec<Hit>,
+    total_hits: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,33 +98,97 @@ pub struct Search {
     pub text: String,
     pub loader: Loader,
     pub mc: String,
-    pub category: Option<&'static str>,
+    pub include: Vec<&'static str>,
+    pub exclude: Vec<&'static str>,
+    pub client: bool,
+    pub server: bool,
     pub index: &'static str,
+    pub offset: u32,
 }
 
-pub async fn search(search: Search) -> Result<Vec<Hit>, String> {
+#[derive(Debug, Clone)]
+pub struct Found {
+    pub hits: Vec<Hit>,
+    pub next: Option<u32>,
+}
+
+pub const PAGE: usize = 20;
+const BATCH: u32 = 40;
+const ROUNDS: u32 = 5;
+
+fn facets(search: &Search) -> Vec<Vec<String>> {
     let mut facets = vec![
         vec!["project_type:mod".to_string()],
         vec![format!("categories:{}", search.loader.slug())],
         vec![format!("versions:{}", search.mc)],
     ];
-    if let Some(category) = search.category {
-        facets.push(vec![format!("categories:{category}")]);
+    facets.extend(
+        search
+            .include
+            .iter()
+            .map(|c| vec![format!("categories:{c}")]),
+    );
+    facets.extend(
+        search
+            .exclude
+            .iter()
+            .map(|c| vec![format!("categories!={c}")]),
+    );
+    for (wanted, side) in [
+        (search.client, "client_side"),
+        (search.server, "server_side"),
+    ] {
+        if wanted {
+            facets.push(vec![format!("{side}:required"), format!("{side}:optional")]);
+        }
     }
-    let facets = serde_json::to_string(&facets).map_err(|e| e.to_string())?;
+    facets
+}
 
-    let response: SearchResponse = get(
-        &net::client()?,
-        "/search",
-        &[
-            ("query", search.text),
-            ("facets", facets),
-            ("index", search.index.to_string()),
-            ("limit", "40".to_string()),
-        ],
-    )
-    .await?;
-    Ok(compatible(response.hits, search.loader, search.mc).await)
+pub async fn search(search: Search) -> Result<Found, String> {
+    let client = net::client()?;
+    let facets = serde_json::to_string(&facets(&search)).map_err(|e| e.to_string())?;
+    let mut offset = search.offset;
+    let mut hits = Vec::with_capacity(PAGE);
+
+    for _ in 0..ROUNDS {
+        let response: SearchResponse = get(
+            &client,
+            "/search",
+            &[
+                ("query", search.text.clone()),
+                ("facets", facets.clone()),
+                ("index", search.index.to_string()),
+                ("offset", offset.to_string()),
+                ("limit", BATCH.to_string()),
+            ],
+        )
+        .await?;
+        if response.hits.is_empty() {
+            return Ok(Found { hits, next: None });
+        }
+        let total = response.total_hits;
+        for group in response.hits.chunks(8) {
+            let verdicts = compatible(&client, group, search.loader, &search.mc).await;
+            for (hit, fits) in group.iter().zip(verdicts) {
+                offset += 1;
+                if fits {
+                    hits.push(hit.clone());
+                }
+                if hits.len() == PAGE {
+                    let next = (offset < total).then_some(offset);
+                    return Ok(Found { hits, next });
+                }
+            }
+        }
+        if offset >= total {
+            return Ok(Found { hits, next: None });
+        }
+    }
+    Ok(Found {
+        hits,
+        next: Some(offset),
+    })
 }
 
 type Compatibility = HashMap<(String, Loader, String), bool>;
@@ -155,30 +220,23 @@ async fn supports(client: reqwest::Client, slug: String, loader: Loader, mc: Str
     found
 }
 
-async fn compatible(hits: Vec<Hit>, loader: Loader, mc: String) -> Vec<Hit> {
-    let Ok(client) = net::client() else {
-        return hits;
-    };
-    let mut keep = Vec::with_capacity(hits.len());
-    for group in hits.chunks(8) {
-        let checks: Vec<_> = group
-            .iter()
-            .map(|hit| {
-                tokio::spawn(supports(
-                    client.clone(),
-                    hit.slug.clone(),
-                    loader,
-                    mc.clone(),
-                ))
-            })
-            .collect();
-        for (hit, check) in group.iter().zip(checks) {
-            if check.await.unwrap_or(true) {
-                keep.push(hit.clone());
-            }
-        }
+async fn compatible(client: &reqwest::Client, hits: &[Hit], loader: Loader, mc: &str) -> Vec<bool> {
+    let checks: Vec<_> = hits
+        .iter()
+        .map(|hit| {
+            tokio::spawn(supports(
+                client.clone(),
+                hit.slug.clone(),
+                loader,
+                mc.to_string(),
+            ))
+        })
+        .collect();
+    let mut verdicts = Vec::with_capacity(checks.len());
+    for check in checks {
+        verdicts.push(check.await.unwrap_or(true));
     }
-    keep
+    verdicts
 }
 
 async fn latest(
