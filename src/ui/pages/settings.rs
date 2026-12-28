@@ -7,6 +7,7 @@ use crate::message::Message;
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
 use crate::ui::style;
+use crate::ui::widgets::head;
 
 fn section<'a>(title: &'a str, body: Element<'a, Message>) -> Element<'a, Message> {
     container(column![text(title).size(13.0).font(SEMIBOLD), body].spacing(12.0))
@@ -27,6 +28,7 @@ fn action<'a>(label: &'a str, message: Option<Message>) -> Element<'a, Message> 
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let account: Element<'_, Message> = match &app.account {
         Some(profile) => row![
+            app.avatar().map(|handle| head(handle, 44.0)),
             column![
                 text(&profile.username).size(12.5).font(MEDIUM),
                 text(&profile.uuid).size(10.5).font(MONO).color(TEXT_MUTED),
@@ -38,6 +40,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             .width(Fill),
             action("Выйти", Some(Message::SignOut)),
         ]
+        .spacing(12.0)
         .align_y(Center)
         .into(),
         None => row![
