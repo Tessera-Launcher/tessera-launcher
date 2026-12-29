@@ -20,13 +20,13 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             let label = if run.pid.is_some() {
                 labelled(icons::STOP, "Остановить", PRIMARY_INK)
             } else {
-                labelled(icons::REFRESH_CW, "Запуск…", PRIMARY_INK)
+                labelled(icons::X, "Отменить", PRIMARY_INK)
             };
             button(container(label).center_x(Fill))
                 .width(108.0)
                 .padding([9.0, 0.0])
                 .style(style::primary)
-                .on_press_maybe(run.pid.map(|_| Message::Stop))
+                .on_press_maybe((!run.stopping || run.pid.is_some()).then_some(Message::Stop))
                 .into()
         }
         _ => button(container(labelled(icons::PLAY, "Играть", PRIMARY_INK)).center_x(Fill))
