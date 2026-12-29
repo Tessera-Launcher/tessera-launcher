@@ -114,6 +114,10 @@ pub enum Message {
 
     NewBuild,
     EditBuild(u64),
+    PickAvatar,
+    AvatarPicked(Result<Option<PathBuf>, String>),
+    AvatarLoaded(Result<Vec<u8>, String>),
+    RemoveAvatar,
     Form(Field),
     SaveBuild,
     DeleteBuild,
