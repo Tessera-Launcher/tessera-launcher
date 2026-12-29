@@ -16,7 +16,7 @@ use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
 use crate::backend::system::Memory;
-use crate::backend::{self, dialog, files, icons, java, mrpack, storage, versions};
+use crate::backend::{self, avatar, dialog, files, icons, java, mrpack, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Kind, Library, Loader, Server, java_major};
 use crate::tabs::{self, TabDrag};
@@ -137,9 +137,14 @@ pub fn tags(kind: Kind) -> &'static [(&'static str, &'static str)] {
 
 const LOG_LIMIT: usize = 500;
 
+fn load_avatar(path: std::path::PathBuf) -> Task<Message> {
+    Task::perform(avatar::load(path), Message::AvatarLoaded)
+}
+
 #[derive(Debug, Clone)]
 pub struct Form {
     pub id: Option<u64>,
+    pub avatar: Avatar,
     pub name: String,
     pub loader: Loader,
     pub loader_version: String,
@@ -152,6 +157,12 @@ pub struct Form {
     pub latest: bool,
 }
 
+#[derive(Debug, Clone)]
+pub enum Avatar {
+    Keep(Option<String>),
+    New(Vec<u8>, image::Handle),
+}
+
 impl Form {
     pub fn error(&self) -> Option<&'static str> {
         let plain = |v: &str| {
@@ -161,6 +172,8 @@ impl Form {
         };
         if self.name.trim().is_empty() {
             Some("Введите название")
+        } else if self.id.is_some() {
+            None
         } else if !plain(&self.mc) {
             Some("Укажите версию Minecraft")
         } else if self.loader != Loader::Vanilla && !plain(&self.loader_version) {
@@ -786,7 +799,8 @@ impl Tessera {
     }
 
     pub fn form_error(&self, form: &Form) -> Option<&'static str> {
-        if form.loader != Loader::Vanilla
+        if form.id.is_none()
+            && form.loader != Loader::Vanilla
             && self
                 .versions
                 .of(form.loader, &form.mc)
@@ -980,6 +994,7 @@ impl Tessera {
             tab: true,
             last_launch: None,
             mods: Vec::new(),
+            avatar: None,
         });
         self.save();
         self.record("Импортирована сборка", pack.name.clone(), false);
@@ -1108,7 +1123,9 @@ impl Tessera {
                 while files::instance_dir(id).exists() {
                     id += 1;
                 }
+                let avatar = self.store_avatar(id, &form.avatar);
                 self.library.builds.push(Build {
+                    avatar,
                     id,
                     name: form.name,
                     group: form.group,
@@ -1126,55 +1143,40 @@ impl Tessera {
             }
             Some(id) => {
                 let locked = self.is_running(id) || self.is_installing(id);
-                let mut problems = Vec::new();
+                let avatar = self.store_avatar(id, &form.avatar);
                 if let Some(build) = self.build_mut(id) {
                     build.name = form.name;
                     build.group = form.group;
+                    let old = std::mem::replace(&mut build.avatar, avatar);
+                    if let Some(old) = old.filter(|old| build.avatar.as_ref() != Some(old))
+                        && files::safe_file_name(&old, ".png")
+                    {
+                        let _ = std::fs::remove_file(files::instance_dir(id).join(old));
+                    }
                     if !locked {
-                        let new_game = build.mc != form.mc;
-                        let new_loader = build.loader != form.loader;
-                        build.loader = form.loader;
-                        build.loader_version = form.loader_version;
-                        build.mc = form.mc;
                         build.memory_gb = form.memory;
                         build.gc = form.gc;
-                        for item in &mut build.mods {
-                            if !(new_game || new_loader && item.kind == Kind::Mod) {
-                                continue;
-                            }
-                            if files::is_local(&item.slug) {
-                                if let Some(file) = &item.file {
-                                    let dir = files::content_dir(id, item.kind);
-                                    match files::set_enabled(&dir, file, false) {
-                                        Ok(()) => item.enabled = false,
-                                        Err(error) => problems.push(format!("{file}: {error}")),
-                                    }
-                                }
-                            } else if let Some(file) = &item.file {
-                                match files::remove_content(id, item.kind, file) {
-                                    Ok(()) => {
-                                        item.file = None;
-                                        item.version.clear();
-                                    }
-                                    Err(error) => problems.push(format!("{file}: {error}")),
-                                }
-                            } else {
-                                item.version.clear();
-                            }
-                        }
                     }
                 }
                 if locked {
-                    self.notify("Пока сборка занята, изменены только название и группа");
+                    self.notify("Пока сборка занята, память и Java не меняются");
                 }
-                for problem in problems {
-                    self.notify(problem);
-                }
-                self.updates.retain(|(build, _, _), _| *build != id);
-                self.catalog = Catalog::default();
                 self.save();
-                self.refresh_catalog(false)
+                Task::none()
             }
+        }
+    }
+
+    fn store_avatar(&mut self, id: u64, choice: &Avatar) -> Option<String> {
+        match choice {
+            Avatar::Keep(name) => name.clone(),
+            Avatar::New(bytes, _) => match avatar::store(&files::instance_dir(id), bytes) {
+                Ok(name) => Some(name),
+                Err(error) => {
+                    self.notify(format!("Не удалось сохранить картинку: {error}"));
+                    self.build(id).and_then(|b| b.avatar.clone())
+                }
+            },
         }
     }
 
@@ -1805,6 +1807,11 @@ impl Tessera {
                     self.notify("Файл не найден");
                 }
             }
+            Message::FileDropped(path)
+                if matches!(self.modal, Some(Modal::Build(_))) && avatar::is_picture(&path) =>
+            {
+                return load_avatar(path);
+            }
             Message::FileDropped(path) => {
                 let pack = path
                     .extension()
@@ -1850,6 +1857,7 @@ impl Tessera {
             Message::NewBuild => {
                 self.modal = Some(Modal::Build(Form {
                     id: None,
+                    avatar: Avatar::Keep(None),
                     name: "Новая сборка".into(),
                     loader: Loader::Fabric,
                     loader_version: String::new(),
@@ -1881,6 +1889,7 @@ impl Tessera {
                 self.modal = self.build(id).map(|b| {
                     Modal::Build(Form {
                         id: Some(b.id),
+                        avatar: Avatar::Keep(b.avatar.clone()),
                         name: b.name.clone(),
                         loader: b.loader,
                         loader_version: b.loader_version.clone(),
@@ -1893,7 +1902,6 @@ impl Tessera {
                         latest: false,
                     })
                 });
-                return self.load_versions();
             }
             Message::Form(field) => {
                 let mut reload = false;
@@ -1939,6 +1947,28 @@ impl Tessera {
                 }
             }
             Message::SaveBuild => return self.save_build(),
+            Message::PickAvatar => {
+                return Task::perform(dialog::pick_picture(), Message::AvatarPicked);
+            }
+            Message::AvatarPicked(result) => match result {
+                Ok(Some(path)) => return load_avatar(path),
+                Ok(None) => {}
+                Err(error) => self.notify(error),
+            },
+            Message::AvatarLoaded(result) => match result {
+                Ok(bytes) => {
+                    if let Some(Modal::Build(form)) = &mut self.modal {
+                        let handle = image::Handle::from_bytes(bytes.clone());
+                        form.avatar = Avatar::New(bytes, handle);
+                    }
+                }
+                Err(error) => self.notify(error),
+            },
+            Message::RemoveAvatar => {
+                if let Some(Modal::Build(form)) = &mut self.modal {
+                    form.avatar = Avatar::Keep(None);
+                }
+            }
             Message::DeleteBuild => self.delete_build(),
             Message::CloseModal => self.close_overlay(),
 
