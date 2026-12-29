@@ -6,6 +6,7 @@ mod backend;
 mod message;
 mod model;
 mod shape;
+mod tabs;
 mod theme;
 mod ui;
 
