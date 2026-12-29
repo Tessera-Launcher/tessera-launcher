@@ -172,6 +172,10 @@ fn adopt_into(java_dirs: &Path, major: u8, home: &Path) -> std::io::Result<()> {
     link(home, &dir.join("system"))
 }
 
+pub fn discard(java_dirs: &Path, major: u8) {
+    let _ = std::fs::remove_dir_all(runtime_dir(java_dirs, major));
+}
+
 pub fn adopt(java_dirs: &Path, major: u8) {
     let found = system();
     let fallback = (major == 16).then(|| found.get(&17)).flatten();
