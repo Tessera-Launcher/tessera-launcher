@@ -1,9 +1,11 @@
 pub mod account;
+pub mod dialog;
 pub mod files;
 pub mod game;
 pub mod icons;
 pub mod java;
 pub mod modrinth;
+pub mod mrpack;
 pub mod net;
 pub mod ping;
 pub mod storage;
