@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use iced::{Point, Size, window};
 
 use crate::anim::Anim;
+use crate::backend::export::Summary;
 
 use crate::backend::account::AuthStep;
 use crate::backend::game::GameEvent;
@@ -143,6 +144,14 @@ pub enum Message {
     Join(String),
     Stop,
     ShowLogs(u64),
+    OpenExport(u64),
+    ExportPath(String),
+    ExportSettings(bool),
+    ExportWorlds(bool),
+    PickExport,
+    ExportPicked(Result<Option<PathBuf>, String>),
+    Export,
+    Exported(String, Result<Summary, String>),
     Stopped(Result<(), String>),
     Game(u64, GameEvent),
 
