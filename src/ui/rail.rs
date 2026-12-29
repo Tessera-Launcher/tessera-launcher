@@ -102,7 +102,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             app,
             icons::PACKAGE,
             "Все сборки",
-            app.page == Page::Library,
+            matches!(app.page, Page::Library | Page::Packs),
             Message::Open(Page::Library),
         ),
         item(
