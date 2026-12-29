@@ -3,10 +3,11 @@ use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
 use crate::app::Tessera;
-use crate::message::Message;
+use crate::message::{Message, Page};
 use crate::model::{Build, Loader};
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
+use crate::ui::pages::content::import_banner;
 use crate::ui::widgets::scroll;
 use crate::ui::widgets::{
     badge, build_tile, empty, hover, icon, icon_button, labelled, line, mix, search,
@@ -31,6 +32,14 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             .padding([8.0, 12.0])
             .style(style::filled(CARD, TEXT))
             .on_press(Message::NewGroup),
+        button(labelled(icons::DOWNLOAD, "Готовые сборки", TEXT))
+            .padding([8.0, 12.0])
+            .style(style::filled(CARD, TEXT))
+            .on_press(Message::Open(Page::Packs)),
+        button(labelled(icons::FOLDER, "Импорт .mrpack", TEXT))
+            .padding([8.0, 12.0])
+            .style(style::filled(CARD, TEXT))
+            .on_press(Message::OpenImport),
         button(labelled(icons::PLUS, "Новая сборка", PRIMARY_INK))
             .padding([8.0, 14.0])
             .style(style::primary)
@@ -91,6 +100,18 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         rows.into()
     };
 
+    let status: Element<'_, Message> = match &app.import {
+        Some(progress) => container(import_banner(progress))
+            .padding(iced::Padding {
+                top: 0.0,
+                right: PAD,
+                bottom: 10.0,
+                left: PAD,
+            })
+            .into(),
+        None => Space::new().into(),
+    };
+
     column![
         container(header).padding(iced::Padding {
             top: 15.0,
@@ -98,6 +119,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             bottom: 12.0,
             left: PAD,
         }),
+        status,
         container(row![filters, Space::new().width(Fill), search].align_y(Center))
             .padding([0.0, PAD]),
         scroll(container(cards).padding(iced::Padding {
