@@ -44,7 +44,7 @@ pub enum ImportEvent {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Index {
+pub(crate) struct Index {
     format_version: u32,
     game: String,
     name: String,
@@ -108,7 +108,7 @@ fn target(index: &Index) -> Result<(String, Loader, String), String> {
     }
 }
 
-fn unpack(archive: &Path, folder: &Path) -> Result<Index, String> {
+pub(crate) fn unpack(archive: &Path, folder: &Path) -> Result<Index, String> {
     let broken = |e: &dyn std::fmt::Display| format!("Не удалось прочитать .mrpack: {e}");
     let file = fs::File::open(archive).map_err(|e| broken(&e))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| broken(&e))?;
