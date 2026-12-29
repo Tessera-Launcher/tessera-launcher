@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use lighty_launcher::prelude::AppState;
 use sha2::{Digest, Sha512};
 
+use crate::model::Kind;
+
 pub fn instance_name(build: u64) -> String {
     format!("build-{build}")
 }
@@ -13,15 +15,15 @@ pub fn instance_dir(build: u64) -> PathBuf {
     AppState::data_dir().join(instance_name(build))
 }
 
-pub fn mods_dir(build: u64) -> PathBuf {
-    instance_dir(build).join("mods")
+pub fn content_dir(build: u64, kind: Kind) -> PathBuf {
+    instance_dir(build).join(kind.folder())
 }
 
-pub fn safe_file_name(name: &str) -> bool {
+pub fn safe_file_name(name: &str, extension: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
         && !name.contains(['/', '\\', ':'])
-        && name.ends_with(".jar")
+        && name.ends_with(extension)
 }
 
 fn disabled(path: &Path) -> PathBuf {
@@ -57,7 +59,7 @@ pub fn is_local(slug: &str) -> bool {
     slug.starts_with(LOCAL)
 }
 
-pub fn scan(dir: &Path) -> io::Result<Vec<(String, bool)>> {
+pub fn scan(dir: &Path, extension: &str) -> io::Result<Vec<(String, bool)>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -76,7 +78,7 @@ pub fn scan(dir: &Path) -> io::Result<Vec<(String, bool)>> {
             Some(base) => (base.to_string(), false),
             None => (name, true),
         };
-        if !safe_file_name(&name) {
+        if !safe_file_name(&name, extension) {
             continue;
         }
         match found.iter_mut().find(|f| f.0 == name) {
@@ -86,6 +88,50 @@ pub fn scan(dir: &Path) -> io::Result<Vec<(String, bool)>> {
     }
     found.sort();
     Ok(found)
+}
+
+fn worlds(instance: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(instance.join("saves"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+}
+
+fn sync_worlds(instance: &Path) -> io::Result<()> {
+    let source = instance.join(Kind::DataPack.folder());
+    let packs = scan(&source, Kind::DataPack.extension())?;
+    for world in worlds(instance) {
+        for (name, enabled) in &packs {
+            let dir = world.join("datapacks");
+            let target = dir.join(name);
+            if !enabled {
+                remove(&dir, name)?;
+                continue;
+            }
+            let size = |path: &Path| fs::metadata(path).map(|m| m.len()).ok();
+            if size(&target) != size(&source.join(name)) {
+                fs::create_dir_all(&dir)?;
+                fs::copy(source.join(name), target)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn apply_datapacks(build: u64) -> io::Result<()> {
+    sync_worlds(&instance_dir(build))
+}
+
+pub fn remove_content(build: u64, kind: Kind, file: &str) -> io::Result<()> {
+    remove(&content_dir(build, kind), file)?;
+    if kind == Kind::DataPack {
+        for world in worlds(&instance_dir(build)) {
+            remove(&world.join("datapacks"), file)?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn read(dir: &Path, file: &str) -> Option<Vec<u8>> {
@@ -130,16 +176,30 @@ mod tests {
             fs::write(dir.join(name), b"x").unwrap();
         }
         assert_eq!(
-            scan(&dir).unwrap(),
+            scan(&dir, ".jar").unwrap(),
             [("a.jar".to_string(), false), ("b.jar".to_string(), true)]
         );
-        assert!(scan(&dir.join("missing")).unwrap().is_empty());
+        assert!(scan(&dir.join("missing"), ".jar").unwrap().is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn copies_datapacks_into_worlds() {
+        let dir = std::env::temp_dir().join(format!("tessera-worlds-{}", std::process::id()));
+        fs::create_dir_all(dir.join("saves/World")).unwrap();
+        fs::create_dir_all(dir.join("datapacks")).unwrap();
+        fs::write(dir.join("datapacks/a.zip"), b"x").unwrap();
+        sync_worlds(&dir).unwrap();
+        assert!(dir.join("saves/World/datapacks/a.zip").exists());
+        set_enabled(&dir.join("datapacks"), "a.zip", false).unwrap();
+        sync_worlds(&dir).unwrap();
+        assert!(!dir.join("saves/World/datapacks/a.zip").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn rejects_paths() {
-        assert!(safe_file_name("sodium-0.6.jar"));
+        assert!(safe_file_name("sodium-0.6.jar", ".jar"));
         for bad in [
             "../a.jar",
             "a/b.jar",
@@ -148,7 +208,7 @@ mod tests {
             "a.exe",
             "",
         ] {
-            assert!(!safe_file_name(bad), "{bad}");
+            assert!(!safe_file_name(bad, ".jar"), "{bad}");
         }
     }
 }
