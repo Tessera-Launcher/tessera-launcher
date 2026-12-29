@@ -4,7 +4,7 @@ use iced::{Center, Color, Element, Fill, FillPortion};
 use crate::anim::Anim;
 use crate::app::{Tessera, clock};
 use crate::message::{Message, Tab};
-use crate::model::{Build, InstalledMod, Server};
+use crate::model::{Build, InstalledMod, Kind, Server};
 use crate::theme::*;
 use crate::ui::widgets::scroll;
 use crate::ui::widgets::{labelled, line, logo, switch};
@@ -51,7 +51,11 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 }
 
 fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
-    let updates = app.updates.keys().filter(|(id, _)| *id == build.id).count();
+    let updates = app
+        .updates
+        .keys()
+        .filter(|(id, _, _)| *id == build.id)
+        .count();
     let mut head = row![
         title("Модули активной сборки", "SNAPSHOT"),
         Space::new().width(Fill),
@@ -80,7 +84,7 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     }
     head = head.push(link("Все моды →", Message::BuildTab(Tab::Content)));
 
-    let body: Element<'a, Message> = if build.mods.is_empty() {
+    let body: Element<'a, Message> = if !build.mods.iter().any(|m| m.kind == Kind::Mod) {
         column![
             text("В этой сборке пока нет модов.")
                 .size(11.5)
@@ -94,7 +98,7 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         .into()
     } else {
         let mut list = column![].spacing(7.0);
-        for item in &build.mods {
+        for item in build.mods.iter().filter(|m| m.kind == Kind::Mod) {
             list = list.push(module_row(app, build, item));
         }
         scroll(list).height(Fill).into()
@@ -131,7 +135,10 @@ fn module_row<'a>(
     ]
     .spacing(9.0)
     .align_y(Center);
-    if app.updates.contains_key(&(build.id, item.slug.clone())) {
+    if app
+        .updates
+        .contains_key(&(build.id, item.kind, item.slug.clone()))
+    {
         content = content.push(
             container(text("Update").size(9.5).font(MONO).color(WARN))
                 .padding([2.0, 6.0])
@@ -147,7 +154,12 @@ fn module_row<'a>(
     let position = app
         .anims
         .value_or(&Anim::Switch(build.id, item.slug.clone()), rest);
-    content = content.push(switch(position, 26.0, 15.0, Message::ToggleMod(slug)));
+    content = content.push(switch(
+        position,
+        26.0,
+        15.0,
+        Message::ToggleMod(item.kind, slug),
+    ));
     container(content)
         .width(Fill)
         .padding([7.0, 8.0])
