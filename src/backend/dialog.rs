@@ -1,5 +1,5 @@
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use super::avatar;
@@ -74,6 +74,68 @@ fn ask(filter: &Filter) -> Result<Option<PathBuf>, String> {
 
 async fn pick(filter: Filter) -> Result<Option<PathBuf>, String> {
     tokio::task::spawn_blocking(move || ask(&filter))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn ask_save(suggested: &Path) -> Result<Option<PathBuf>, String> {
+    let output = if cfg!(windows) {
+        let mut shell = command(
+            "powershell",
+            &[
+                "-NoProfile",
+                "-STA",
+                "-Command",
+                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
+                 Add-Type -AssemblyName System.Windows.Forms; \
+                 $d = New-Object System.Windows.Forms.SaveFileDialog; \
+                 $d.Filter = 'Modrinth|*.mrpack'; \
+                 $d.InitialDirectory = Split-Path $env:TESSERA_SAVE; \
+                 $d.FileName = Split-Path -Leaf $env:TESSERA_SAVE; \
+                 if ($d.ShowDialog() -eq 'OK') { $d.FileName }",
+            ],
+        );
+        shell.env("TESSERA_SAVE", suggested);
+        run(shell)
+    } else if cfg!(target_os = "macos") {
+        let mut script = command(
+            "osascript",
+            &[
+                "-e",
+                "on run argv",
+                "-e",
+                "POSIX path of (choose file name default name (item 1 of argv))",
+                "-e",
+                "end run",
+            ],
+        );
+        script.arg(suggested.file_name().unwrap_or_default());
+        run(script)
+    } else {
+        let mut zenity = command(
+            "zenity",
+            &["--file-selection", "--save", "--confirm-overwrite"],
+        );
+        let mut argument = std::ffi::OsString::from("--filename=");
+        argument.push(suggested);
+        zenity.arg(argument);
+        match run(zenity) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let mut kdialog = command("kdialog", &["--getsavefilename"]);
+                kdialog.arg(suggested);
+                run(kdialog)
+            }
+            other => other,
+        }
+    };
+    let output =
+        output.map_err(|_| "Не удалось открыть окно выбора. Впишите путь вручную.".to_string())?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok((output.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
+}
+
+pub async fn save_mrpack(suggested: PathBuf) -> Result<Option<PathBuf>, String> {
+    tokio::task::spawn_blocking(move || ask_save(&suggested))
         .await
         .map_err(|e| e.to_string())?
 }
