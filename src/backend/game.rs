@@ -175,6 +175,12 @@ pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameE
         let java_dirs = version.java_dirs().to_path_buf();
         let major = java::required(&request.mc);
         let _ = tokio::task::spawn_blocking(move || java::adopt(&java_dirs, major)).await;
+        let build = request.build;
+        if let Ok(Err(error)) =
+            tokio::task::spawn_blocking(move || files::apply_datapacks(build)).await
+        {
+            let _ = sender.unbounded_send(GameEvent::Line(format!("Датапаки: {error}")));
+        }
         let memory = format!("{}G", request.memory_gb);
         let mut jvm = version
             .launch(&profile, JavaDistribution::Temurin)
