@@ -71,12 +71,12 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let body = match app.section {
         _ if blocked => empty(
             "Нужен Fabric или NeoForge",
-            "Моды и шейдеры не работают на Vanilla.",
+            "Эта сборка на Vanilla, моды и шейдеры на ней не работают.",
             Some(
-                button(text("Настройки сборки").size(12.0).font(SEMIBOLD))
+                button(text("Новая сборка").size(12.0).font(SEMIBOLD))
                     .padding([8.0, 14.0])
                     .style(style::primary)
-                    .on_press(Message::EditBuild(build.id))
+                    .on_press(Message::NewBuild)
                     .into(),
             ),
         ),
