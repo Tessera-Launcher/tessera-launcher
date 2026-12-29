@@ -18,7 +18,9 @@ use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
 use crate::backend::system::Memory;
-use crate::backend::{self, avatar, crash, dialog, files, icons, java, mrpack, storage, versions};
+use crate::backend::{
+    self, avatar, crash, dialog, export, files, icons, java, mrpack, storage, versions,
+};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Kind, Library, Loader, Server, java_major};
 use crate::tabs::{self, TabDrag};
@@ -195,6 +197,12 @@ pub enum Modal {
     },
     Login,
     Import(String),
+    Export {
+        build: u64,
+        path: String,
+        settings: bool,
+        worlds: bool,
+    },
     Crash {
         build: u64,
         title: &'static str,
@@ -265,6 +273,7 @@ pub struct Tessera {
     pub sort: &'static str,
     pub installed_sort: &'static str,
     pub tab_drag: Option<TabDrag>,
+    pub exporting: bool,
     pub tab_widths: HashMap<u64, f32>,
     pub catalog: Catalog,
     pub filters: Filters,
@@ -351,6 +360,7 @@ impl Tessera {
             sort: SORTS[0].0,
             installed_sort: INSTALLED_SORTS[0],
             tab_drag: None,
+            exporting: false,
             tab_widths: HashMap::new(),
             catalog: Catalog::default(),
             filters: Filters::default(),
@@ -613,6 +623,63 @@ impl Tessera {
                 Some(drag.left - slot)
             })
             .unwrap_or_default()
+    }
+
+    fn start_export(&mut self) -> Task<Message> {
+        let Some(Modal::Export {
+            build,
+            path,
+            settings,
+            worlds,
+        }) = &self.modal
+        else {
+            return Task::none();
+        };
+        if self.exporting || path.trim().is_empty() {
+            return Task::none();
+        }
+        let id = *build;
+        let Some(found) = self.build(id) else {
+            return Task::none();
+        };
+        if self.is_running(id) || self.is_installing(id) {
+            self.notify("Сначала дождитесь окончания игры или установки");
+            return Task::none();
+        }
+        if found
+            .mods
+            .iter()
+            .any(|m| m.enabled && m.file.is_none() && !files::is_local(&m.slug))
+        {
+            self.notify("Часть модов ещё не скачана. Скачайте их и повторите экспорт");
+            return Task::none();
+        }
+        let mut target = std::path::PathBuf::from(path.trim().trim_matches('"'));
+        if !target
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mrpack"))
+        {
+            target.as_mut_os_string().push(".mrpack");
+        }
+        if !target.is_absolute() {
+            self.notify("Укажите полный путь к файлу");
+            return Task::none();
+        }
+        let request = export::Request {
+            instance: files::instance_dir(id),
+            target: target.clone(),
+            name: found.name.clone(),
+            mc: found.mc.clone(),
+            loader: found.loader,
+            loader_version: found.loader_version.clone(),
+            settings: *settings,
+            worlds: *worlds,
+        };
+        self.exporting = true;
+        let shown = target.to_string_lossy().into_owned();
+        Task::perform(export::export(request), move |result| {
+            Message::Exported(shown.clone(), result)
+        })
     }
 
     fn open_tab(&mut self, id: u64) -> Task<Message> {
@@ -2115,6 +2182,72 @@ impl Tessera {
                 }
             }
             Message::Stop => return self.stop_game(),
+            Message::OpenExport(build) => {
+                if let Some(found) = self.build(build) {
+                    let path = export::default_target(&backend::downloads_dir(), &found.name);
+                    self.modal = Some(Modal::Export {
+                        build,
+                        path: path.to_string_lossy().into_owned(),
+                        settings: true,
+                        worlds: false,
+                    });
+                }
+            }
+            Message::ExportPath(text) => {
+                if let Some(Modal::Export { path, .. }) = &mut self.modal {
+                    *path = text;
+                }
+            }
+            Message::ExportSettings(on) => {
+                if let Some(Modal::Export { settings, .. }) = &mut self.modal {
+                    *settings = on;
+                }
+            }
+            Message::ExportWorlds(on) => {
+                if let Some(Modal::Export { worlds, .. }) = &mut self.modal {
+                    *worlds = on;
+                }
+            }
+            Message::PickExport => {
+                if let Some(Modal::Export { path, .. }) = &self.modal {
+                    return Task::perform(dialog::save_mrpack(path.into()), Message::ExportPicked);
+                }
+            }
+            Message::ExportPicked(result) => match result {
+                Ok(Some(mut chosen)) => {
+                    if !chosen
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("mrpack"))
+                    {
+                        chosen.as_mut_os_string().push(".mrpack");
+                    }
+                    if let Some(Modal::Export { path, .. }) = &mut self.modal {
+                        *path = chosen.to_string_lossy().into_owned();
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => self.notify(error),
+            },
+            Message::Export => return self.start_export(),
+            Message::Exported(path, result) => {
+                self.exporting = false;
+                match result {
+                    Ok(summary) => {
+                        if matches!(self.modal, Some(Modal::Export { .. })) {
+                            self.modal = None;
+                        }
+                        let file = std::path::Path::new(&path)
+                            .file_name()
+                            .map_or(path.clone(), |n| n.to_string_lossy().into_owned());
+                        self.record("Экспорт сборки", file, false);
+                        self.notify(format!(
+                            "Сборка сохранена: {path}\nПо ссылкам с Modrinth: {}, файлов внутри: {}",
+                            summary.linked, summary.bundled
+                        ));
+                    }
+                    Err(error) => self.notify(format!("Экспорт не удался. {error}")),
+                }
+            }
             Message::ShowLogs(id) => {
                 self.modal = None;
                 self.tab = Tab::Logs;
