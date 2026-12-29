@@ -121,6 +121,7 @@ mod tests {
             tab: true,
             last_launch: None,
             mods: Vec::new(),
+            avatar: None,
         }
     }
 
