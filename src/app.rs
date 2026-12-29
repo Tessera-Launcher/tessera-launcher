@@ -6,6 +6,7 @@ use iced::keyboard::{self, Key, key::Named};
 use iced::theme::{Palette, palette::Extended};
 use iced::widget::image;
 use iced::{Element, Point, Size, Subscription, Task, Theme, window};
+use iced::{event, mouse};
 use lighty_launcher::auth::UserProfile;
 use lighty_launcher::prelude::AppState;
 
@@ -18,6 +19,7 @@ use crate::backend::system::Memory;
 use crate::backend::{self, dialog, files, icons, java, mrpack, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Kind, Library, Loader, Server, java_major};
+use crate::tabs::{self, TabDrag};
 use crate::{shape, ui};
 
 pub const SOURCES: [&str; 2] = ["Modrinth", "CurseForge"];
@@ -35,8 +37,10 @@ pub const CATEGORIES: [(&str, Option<&str>); 7] = [
 pub const SORTS: [(&str, &str); 3] = [
     ("По популярности", "downloads"),
     ("По дате обновления", "updated"),
-    ("По названию", "relevance"),
+    ("По релевантности", "relevance"),
 ];
+
+pub const INSTALLED_SORTS: [&str; 2] = ["По популярности", "По названию"];
 
 pub const TAGS: [(&str, &str); 19] = [
     ("adventure", "Приключения"),
@@ -232,6 +236,9 @@ pub struct Tessera {
     pub source: &'static str,
     pub category: &'static str,
     pub sort: &'static str,
+    pub installed_sort: &'static str,
+    pub tab_drag: Option<TabDrag>,
+    pub tab_widths: HashMap<u64, f32>,
     pub catalog: Catalog,
     pub filters: Filters,
     pub kind: Kind,
@@ -298,7 +305,7 @@ pub fn now() -> u64 {
 impl Tessera {
     pub fn new() -> (Self, Task<Message>) {
         let (library, warning) = storage::load();
-        let current = library.builds.iter().find(|b| b.tab).map(|b| b.id);
+        let current = library.tabs().first().map(|b| b.id);
         let client_id = account::resolve_client_id();
 
         let mut app = Self {
@@ -315,6 +322,9 @@ impl Tessera {
             source: SOURCES[0],
             category: CATEGORIES[0].0,
             sort: SORTS[0].0,
+            installed_sort: INSTALLED_SORTS[0],
+            tab_drag: None,
+            tab_widths: HashMap::new(),
             catalog: Catalog::default(),
             filters: Filters::default(),
             kind: Kind::Mod,
@@ -389,6 +399,7 @@ impl Tessera {
                 Some(Message::WindowChanged(id))
             }
             window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
+            window::Event::Unfocused => Some(Message::DropTab),
             _ => None,
         });
         let escape = keyboard::listen().filter_map(|event| match event {
@@ -408,7 +419,23 @@ impl Tessera {
         } else {
             Subscription::none()
         };
-        Subscription::batch([window_events, escape, tick, frames])
+        let release = event::listen_with(|event, _, _| match event {
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                Some(Message::DropTab)
+            }
+            _ => None,
+        });
+        let drag = if self.tab_drag.is_some() {
+            event::listen_with(|event, _, _| match event {
+                iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                    Some(Message::DragTab(position.x))
+                }
+                _ => None,
+            })
+        } else {
+            Subscription::none()
+        };
+        Subscription::batch([window_events, escape, tick, frames, release, drag])
     }
 
     fn sync_window(id: window::Id) -> Task<Message> {
@@ -467,6 +494,7 @@ impl Tessera {
     }
 
     fn save(&mut self) {
+        self.library.sync_tabs();
         if let Err(error) = storage::save(&self.library) {
             self.notify(format!("Не удалось сохранить настройки: {error}"));
         }
@@ -502,6 +530,62 @@ impl Tessera {
             .mods
             .iter()
             .find(|m| m.kind == kind && m.slug == slug)
+    }
+
+    fn tab_order_widths(&self) -> Vec<(u64, f32)> {
+        self.library
+            .tabs()
+            .iter()
+            .map(|b| {
+                (
+                    b.id,
+                    self.tab_widths.get(&b.id).copied().unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    fn start_drag(&self, id: u64) -> Option<TabDrag> {
+        let tabs = self.tab_order_widths();
+        let left = tabs::left_of(&tabs, id)?;
+        Some(TabDrag {
+            id,
+            start: left,
+            left,
+            origin: None,
+            moved: false,
+        })
+    }
+
+    fn drag_tab(&mut self, x: f32) {
+        let widths = self.tab_order_widths();
+        let Some(drag) = &mut self.tab_drag else {
+            return;
+        };
+        let origin = *drag.origin.get_or_insert(x);
+        if !drag.moved && (x - origin).abs() < tabs::THRESHOLD {
+            return;
+        }
+        drag.moved = true;
+        let (left, index) = tabs::place(&widths, drag.id, drag.start + x - origin);
+        drag.left = left;
+        let id = drag.id;
+        let order = &mut self.library.tab_order;
+        if let Some(from) = order.iter().position(|v| *v == id) {
+            order.remove(from);
+            order.insert(index.min(order.len()), id);
+        }
+    }
+
+    pub fn tab_offset(&self, id: u64) -> f32 {
+        self.tab_drag
+            .as_ref()
+            .filter(|drag| drag.id == id && drag.moved)
+            .and_then(|drag| {
+                let slot = tabs::left_of(&self.tab_order_widths(), id)?;
+                Some(drag.left - slot)
+            })
+            .unwrap_or_default()
     }
 
     fn open_tab(&mut self, id: u64) -> Task<Message> {
@@ -1131,7 +1215,7 @@ impl Tessera {
             None => self.library.servers.clear(),
         }
         if self.current == Some(id) {
-            self.current = self.library.builds.iter().find(|b| b.tab).map(|b| b.id);
+            self.current = self.library.tabs().first().map(|b| b.id);
             self.page = Page::Library;
         }
         self.save();
@@ -1178,6 +1262,7 @@ impl Tessera {
 
         let was_packs = self.page == Page::Packs;
         let task = self.handle(message);
+        self.library.sync_tabs();
         if was_packs && self.page != Page::Packs {
             self.reset_catalog();
         }
@@ -1349,7 +1434,24 @@ impl Tessera {
                     self.after_login = None;
                 }
             }
-            Message::OpenTab(id) => return self.open_tab(id),
+            Message::PressTab(id) => {
+                let task = self.open_tab(id);
+                self.library.sync_tabs();
+                self.tab_drag = self.start_drag(id);
+                return task;
+            }
+            Message::DragTab(x) => self.drag_tab(x),
+            Message::DropTab => {
+                if self.tab_drag.take().is_some_and(|drag| drag.moved) {
+                    for build in &self.library.builds {
+                        self.anims.set(Anim::Tab(build.id), false);
+                    }
+                    self.save();
+                }
+            }
+            Message::TabWidth(id, width) => {
+                self.tab_widths.insert(id, width);
+            }
             Message::ShowBuild(id) => {
                 self.tab = Tab::Overview;
                 return self.open_tab(id);
@@ -1375,13 +1477,19 @@ impl Tessera {
                 }
             }
             Message::CloseTab(id) => {
+                let position = self.library.tabs().iter().position(|b| b.id == id);
+                self.tab_drag = None;
                 if let Some(build) = self.build_mut(id) {
                     build.tab = false;
                 }
                 self.save();
                 if self.current == Some(id) {
                     self.current = None;
-                    let next = self.library.builds.iter().find(|b| b.tab).map(|b| b.id);
+                    let tabs = self.library.tabs();
+                    let next = position
+                        .and_then(|index| tabs.get(index))
+                        .or(tabs.last())
+                        .map(|b| b.id);
                     match next {
                         Some(next) => {
                             let page = self.page;
@@ -1524,6 +1632,7 @@ impl Tessera {
                     return Task::batch([self.load_catalog(false), ui::scroll_to_top()]);
                 }
             }
+            Message::SortInstalled(sort) => self.installed_sort = sort,
             Message::Sort(sort) => {
                 self.sort = sort;
                 return self.refresh_catalog(false);
