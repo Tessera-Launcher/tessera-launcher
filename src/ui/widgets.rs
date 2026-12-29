@@ -7,6 +7,7 @@ use iced::{Center, Color, Element, Fill, Gradient, Length, gradient};
 
 use crate::anim::Anim;
 use crate::app::Tessera;
+use crate::backend::files;
 
 use crate::message::Message;
 use crate::model::{Build, Loader};
@@ -129,16 +130,39 @@ pub fn cube<'a>(size: f32) -> Element<'a, Message> {
     )
 }
 
-pub fn pack_tile<'a>(loader: Loader) -> Element<'a, Message> {
+pub fn avatar_handle(build: u64, name: &str) -> image::Handle {
+    image::Handle::from_path(files::instance_dir(build).join(name))
+}
+
+pub fn picture_tile<'a>(handle: image::Handle, size: f32) -> Element<'a, Message> {
+    image(handle)
+        .width(size)
+        .height(size)
+        .content_fit(iced::ContentFit::Cover)
+        .border_radius(size / 4.0)
+        .into()
+}
+
+pub fn emblem_tile<'a>(loader: Loader, size: f32) -> Element<'a, Message> {
     shaded(
-        picture(emblem(loader), 18.0).into(),
-        36.0,
+        picture(emblem(loader), size / 2.0).into(),
+        size,
         (0x2f2f2f, 0x1c1e1d),
-        9.0,
+        size / 4.0,
     )
 }
 
+pub fn pack_tile<'a>(build: &Build) -> Element<'a, Message> {
+    match &build.avatar {
+        Some(name) => picture_tile(avatar_handle(build.id, name), 36.0),
+        None => emblem_tile(build.loader, 36.0),
+    }
+}
+
 pub fn build_tile<'a>(build: &Build) -> Element<'a, Message> {
+    if let Some(name) = &build.avatar {
+        return picture_tile(avatar_handle(build.id, name), 40.0);
+    }
     const SHADES: [(u32, u32); 5] = [
         (0x3a3d3f, 0x222425),
         (0x35393b, 0x202324),
