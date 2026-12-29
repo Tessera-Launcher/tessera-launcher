@@ -2,6 +2,7 @@ pub mod account;
 pub mod avatar;
 pub mod crash;
 pub mod dialog;
+pub mod export;
 pub mod files;
 pub mod game;
 pub mod icons;
@@ -13,6 +14,33 @@ pub mod ping;
 pub mod storage;
 pub mod system;
 pub mod versions;
+
+pub fn safe_name(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim_matches([' ', '.']);
+    if clean.is_empty() {
+        "build".into()
+    } else {
+        clean.into()
+    }
+}
+
+pub fn downloads_dir() -> std::path::PathBuf {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    let downloads = home.join("Downloads");
+    if downloads.is_dir() { downloads } else { home }
+}
 
 pub fn open(target: &str) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
