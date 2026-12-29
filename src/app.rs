@@ -15,9 +15,9 @@ use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
 use crate::backend::system::Memory;
-use crate::backend::{self, files, icons, java, storage, versions};
+use crate::backend::{self, dialog, files, icons, java, mrpack, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
-use crate::model::{Activity, Build, Gc, InstalledMod, Library, Loader, Server, java_major};
+use crate::model::{Activity, Build, Gc, InstalledMod, Kind, Library, Loader, Server, java_major};
 use crate::{shape, ui};
 
 pub const SOURCES: [&str; 2] = ["Modrinth", "CurseForge"];
@@ -88,6 +88,49 @@ impl Filters {
     }
 }
 
+const RESOURCE_TAGS: [(&str, &str); 10] = [
+    ("combat", "Бой"),
+    ("cursed", "Проклятое"),
+    ("decoration", "Декорации"),
+    ("modded", "Для модов"),
+    ("realistic", "Реализм"),
+    ("simplistic", "Простые"),
+    ("themed", "Тематические"),
+    ("tweaks", "Правки"),
+    ("utility", "Утилиты"),
+    ("vanilla-like", "Как ванилла"),
+];
+
+const SHADER_TAGS: [(&str, &str); 5] = [
+    ("cartoon", "Мультяшные"),
+    ("fantasy", "Фэнтези"),
+    ("realistic", "Реализм"),
+    ("semi-realistic", "Полуреализм"),
+    ("vanilla-like", "Как ванилла"),
+];
+
+const PACK_TAGS: [(&str, &str); 10] = [
+    ("adventure", "Приключения"),
+    ("challenging", "Сложные"),
+    ("combat", "Бой"),
+    ("kitchen-sink", "Всё и сразу"),
+    ("lightweight", "Лёгкие"),
+    ("magic", "Магия"),
+    ("multiplayer", "Мультиплеер"),
+    ("optimization", "Оптимизация"),
+    ("quests", "Квесты"),
+    ("technology", "Технологии"),
+];
+
+pub fn tags(kind: Kind) -> &'static [(&'static str, &'static str)] {
+    match kind {
+        Kind::Mod | Kind::DataPack => &TAGS,
+        Kind::ResourcePack => &RESOURCE_TAGS,
+        Kind::Shader => &SHADER_TAGS,
+        Kind::Modpack => &PACK_TAGS,
+    }
+}
+
 const LOG_LIMIT: usize = 500;
 
 #[derive(Debug, Clone)]
@@ -129,6 +172,7 @@ pub enum Modal {
     Group(String),
     Server { address: String, build: u64 },
     Login,
+    Import(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -190,10 +234,12 @@ pub struct Tessera {
     pub sort: &'static str,
     pub catalog: Catalog,
     pub filters: Filters,
+    pub kind: Kind,
+    pub import: Option<String>,
     pub pages: Vec<u32>,
     search_generation: u64,
-    pub installing: HashSet<(u64, String)>,
-    pub updates: HashMap<(u64, String), String>,
+    pub installing: HashSet<(u64, Kind, String)>,
+    pub updates: HashMap<(u64, Kind, String), String>,
 
     pub group: Option<String>,
     pub library_search: String,
@@ -271,6 +317,8 @@ impl Tessera {
             sort: SORTS[0].0,
             catalog: Catalog::default(),
             filters: Filters::default(),
+            kind: Kind::Mod,
+            import: None,
             pages: vec![0],
             search_generation: 0,
             installing: HashSet::new(),
@@ -340,6 +388,7 @@ impl Tessera {
             window::Event::Opened { .. } | window::Event::Resized(_) => {
                 Some(Message::WindowChanged(id))
             }
+            window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
             _ => None,
         });
         let escape = keyboard::listen().filter_map(|event| match event {
@@ -405,7 +454,7 @@ impl Tessera {
     }
 
     pub fn is_installing(&self, build: u64) -> bool {
-        self.installing.iter().any(|(id, _)| *id == build)
+        self.installing.iter().any(|(id, _, _)| *id == build)
     }
 
     fn notify(&mut self, text: impl Into<String>) {
@@ -448,6 +497,13 @@ impl Tessera {
         }
     }
 
+    fn item(&self, build: u64, kind: Kind, slug: &str) -> Option<&InstalledMod> {
+        self.build(build)?
+            .mods
+            .iter()
+            .find(|m| m.kind == kind && m.slug == slug)
+    }
+
     fn open_tab(&mut self, id: u64) -> Task<Message> {
         let Some(build) = self.build_mut(id) else {
             return Task::none();
@@ -459,6 +515,7 @@ impl Tessera {
         }
         self.current = Some(id);
         self.section = Section::Installed;
+        self.kind = Kind::Mod;
         self.search.clear();
         self.category = CATEGORIES[0].0;
         self.catalog = Catalog::default();
@@ -472,11 +529,18 @@ impl Tessera {
         if self.is_running(id) || self.is_installing(id) {
             return Task::none();
         }
-        let dir = files::mods_dir(id);
-        let found = match files::scan(&dir) {
+        Task::batch(Kind::CONTENT.map(|kind| self.sync_kind(id, kind, identify_all)))
+    }
+
+    fn sync_kind(&mut self, id: u64, kind: Kind, identify_all: bool) -> Task<Message> {
+        let dir = files::content_dir(id, kind);
+        let found = match files::scan(&dir, kind.extension()) {
             Ok(found) => found,
             Err(error) => {
-                self.notify(format!("Не удалось прочитать папку модов: {error}"));
+                self.notify(format!(
+                    "Не удалось прочитать папку {}: {error}",
+                    kind.folder()
+                ));
                 return Task::none();
             }
         };
@@ -486,6 +550,9 @@ impl Tessera {
         let before = build.mods.len();
         let mut changed = false;
         build.mods.retain_mut(|item| {
+            if item.kind != kind {
+                return true;
+            }
             let Some(file) = &item.file else {
                 return true;
             };
@@ -506,7 +573,11 @@ impl Tessera {
 
         let mut unknown = Vec::new();
         for (name, enabled) in found {
-            if let Some(item) = build.mods.iter().find(|m| m.file.as_ref() == Some(&name)) {
+            if let Some(item) = build
+                .mods
+                .iter()
+                .find(|m| m.kind == kind && m.file.as_ref() == Some(&name))
+            {
                 if identify_all && files::is_local(&item.slug) {
                     unknown.push(name);
                 }
@@ -516,9 +587,10 @@ impl Tessera {
                 .or_else(|_| std::fs::metadata(dir.join(format!("{name}.disabled"))))
                 .map_or(0, |m| m.len());
             build.mods.push(InstalledMod {
+                kind,
                 icon_url: None,
                 slug: format!("{}{name}", files::LOCAL),
-                name: name.trim_end_matches(".jar").to_string(),
+                name: name.trim_end_matches(kind.extension()).to_string(),
                 author: String::new(),
                 description: "Добавлен в папку вручную.".into(),
                 version: String::new(),
@@ -537,25 +609,28 @@ impl Tessera {
         if unknown.is_empty() {
             return Task::none();
         }
-        Task::perform(modrinth::identify(dir, unknown), move |found| {
-            Message::Identified(id, found)
+        Task::perform(modrinth::identify(kind, dir, unknown), move |found| {
+            Message::Identified(id, kind, found)
         })
     }
 
-    fn identified(&mut self, id: u64, found: Vec<(String, InstalledMod)>) {
+    fn identified(&mut self, id: u64, kind: Kind, found: Vec<(String, InstalledMod)>) {
         if self.is_running(id) || self.is_installing(id) {
             return;
         }
         let Some(build) = self.build_mut(id) else {
             return;
         };
+        let position = |mods: &[InstalledMod], slug: &str| {
+            mods.iter().position(|m| m.kind == kind && m.slug == slug)
+        };
         for (name, mut item) in found {
             let local = format!("{}{name}", files::LOCAL);
-            let Some(at) = build.mods.iter().position(|m| m.slug == local) else {
+            let Some(at) = position(&build.mods, &local) else {
                 continue;
             };
             item.enabled = build.mods[at].enabled;
-            match build.mods.iter().position(|m| m.slug == item.slug) {
+            match position(&build.mods, &item.slug) {
                 Some(same) if build.mods[same].file.is_none() => {
                     item.author.clone_from(&build.mods[same].author);
                     build.mods[same] = item;
@@ -642,11 +717,11 @@ impl Tessera {
         let Some(build) = self.active() else {
             return Task::none();
         };
-        let installed: Vec<(String, String)> = build
+        let installed: Vec<(Kind, String, String)> = build
             .mods
             .iter()
             .filter(|m| m.file.is_some())
-            .map(|m| (m.slug.clone(), m.version.clone()))
+            .map(|m| (m.kind, m.slug.clone(), m.version.clone()))
             .collect();
         if installed.is_empty() {
             return Task::none();
@@ -673,7 +748,7 @@ impl Tessera {
     }
 
     fn load_catalog(&mut self, delay: bool) -> Task<Message> {
-        if self.section != Section::Catalog {
+        if self.section != Section::Catalog && self.page != Page::Packs {
             return Task::none();
         }
         self.search_generation += 1;
@@ -687,29 +762,48 @@ impl Tessera {
         })
     }
 
-    fn install(&mut self, build: u64, wanted: Vec<String>) -> Task<Message> {
+    fn reset_catalog(&mut self) {
+        self.search.clear();
+        self.filters = Filters::default();
+        self.catalog = Catalog::default();
+        self.section = Section::Installed;
+        self.search_generation += 1;
+    }
+
+    pub fn catalog_kind(&self) -> Kind {
+        if self.page == Page::Packs {
+            Kind::Modpack
+        } else {
+            self.kind
+        }
+    }
+
+    fn install(&mut self, build: u64, wanted: Vec<(Kind, String)>) -> Task<Message> {
         let Some(found) = self.build(build) else {
             return Task::none();
         };
+        if found.loader == Loader::Vanilla && wanted.iter().any(|w| w.0.needs_loader()) {
+            self.notify("Для модов и шейдеров нужна сборка на Fabric или NeoForge");
+            return Task::none();
+        }
         let present = found
             .mods
             .iter()
             .filter(|m| m.file.is_some())
-            .map(|m| m.slug.clone())
+            .map(|m| (m.kind, m.slug.clone()))
             .collect();
         let (loader, mc) = (found.loader, found.mc.clone());
-        for slug in &wanted {
-            self.installing.insert((build, slug.clone()));
+        for (kind, slug) in &wanted {
+            self.installing.insert((build, *kind, slug.clone()));
         }
         let requested = wanted.clone();
         Task::perform(
-            modrinth::install(wanted, present, loader, mc, files::mods_dir(build)),
+            modrinth::install(wanted, present, loader, mc, files::instance_dir(build)),
             move |result| Message::Installed(build, requested.clone(), result),
         )
     }
 
     fn merge(&mut self, build: u64, downloaded: Vec<InstalledMod>) {
-        let dir = files::mods_dir(build);
         let authors: HashMap<String, String> = self
             .catalog
             .hits
@@ -721,19 +815,24 @@ impl Tessera {
             if let Some(author) = authors.get(&item.slug) {
                 item.author.clone_from(author);
             }
-            self.updates.remove(&(build, item.slug.clone()));
+            let kind = item.kind;
+            self.updates.remove(&(build, kind, item.slug.clone()));
             let Some(target) = self.build_mut(build) else {
                 return;
             };
             target
                 .mods
-                .retain(|m| !files::is_local(&m.slug) || m.file != item.file);
+                .retain(|m| m.kind != kind || !files::is_local(&m.slug) || m.file != item.file);
             let slug = item.slug.clone();
-            match target.mods.iter_mut().find(|m| m.slug == item.slug) {
+            match target
+                .mods
+                .iter_mut()
+                .find(|m| m.kind == kind && m.slug == item.slug)
+            {
                 Some(old) => {
                     if let Some(file) = &old.file
                         && Some(file) != item.file.as_ref()
-                        && let Err(error) = files::remove(&dir, file)
+                        && let Err(error) = files::remove_content(build, kind, file)
                     {
                         errors.push(format!("{file}: {error}"));
                     }
@@ -745,18 +844,64 @@ impl Tessera {
                 }
                 None => target.mods.push(item),
             }
-            if let Some(saved) = target.mods.iter().find(|m| m.slug == slug)
+            if let Some(saved) = target
+                .mods
+                .iter()
+                .find(|m| m.kind == kind && m.slug == slug)
                 && !saved.enabled
                 && let Some(file) = &saved.file
-                && let Err(error) = files::set_enabled(&dir, file, false)
+                && let Err(error) =
+                    files::set_enabled(&files::content_dir(build, kind), file, false)
             {
                 errors.push(format!("{file}: {error}"));
             }
+        }
+        if let Err(error) = files::apply_datapacks(build) {
+            errors.push(format!("Датапаки: {error}"));
         }
         for error in errors {
             self.notify(error);
         }
         self.save();
+    }
+
+    fn start_import(&mut self, source: mrpack::Source) -> Task<Message> {
+        if self.import.is_some() {
+            self.notify("Дождитесь окончания текущего импорта");
+            return Task::none();
+        }
+        self.modal = None;
+        self.import = Some("Подготовка…".into());
+        Task::run(mrpack::import(source), Message::Import)
+    }
+
+    fn finish_import(&mut self, pack: mrpack::Imported) -> Task<Message> {
+        let mut id = self.library.next_id();
+        while files::instance_dir(id).exists() {
+            id += 1;
+        }
+        if let Err(error) = std::fs::rename(&pack.folder, files::instance_dir(id)) {
+            self.notify(format!("Не удалось сохранить сборку: {error}"));
+            return Task::none();
+        }
+        self.library.builds.push(Build {
+            id,
+            name: pack.name.clone(),
+            group: String::new(),
+            loader: pack.loader,
+            loader_version: pack.loader_version,
+            mc: pack.mc,
+            memory_gb: self.memory.recommended(),
+            gc: Gc::G1,
+            tab: true,
+            last_launch: None,
+            mods: Vec::new(),
+        });
+        self.save();
+        self.record("Импортирована сборка", pack.name.clone(), false);
+        self.notify(format!("Сборка «{}» готова", pack.name));
+        self.tab = Tab::Content;
+        self.open_tab(id)
     }
 
     fn play(&mut self, build: u64, server: Option<String>) -> Task<Message> {
@@ -779,11 +924,13 @@ impl Tessera {
         };
         let mut request = game::Request::new(found, server, self.client_id());
         request.memory_gb = self.memory.clamp(request.memory_gb);
-        let missing: Vec<String> = found
+        let missing: Vec<(Kind, String)> = found
             .mods
             .iter()
-            .filter(|m| m.file.is_none() && m.enabled && !files::is_local(&m.slug))
-            .map(|m| m.slug.clone())
+            .filter(|m| {
+                m.kind == Kind::Mod && m.file.is_none() && m.enabled && !files::is_local(&m.slug)
+            })
+            .map(|m| (m.kind, m.slug.clone()))
             .collect();
         self.run = Some(Run {
             request,
@@ -900,33 +1047,35 @@ impl Tessera {
                     build.name = form.name;
                     build.group = form.group;
                     if !locked {
-                        let incompatible = build.loader != form.loader || build.mc != form.mc;
+                        let new_game = build.mc != form.mc;
+                        let new_loader = build.loader != form.loader;
                         build.loader = form.loader;
                         build.loader_version = form.loader_version;
                         build.mc = form.mc;
                         build.memory_gb = form.memory;
                         build.gc = form.gc;
-                        if incompatible {
-                            for item in &mut build.mods {
-                                if files::is_local(&item.slug) {
-                                    if let Some(file) = &item.file {
-                                        match files::set_enabled(&files::mods_dir(id), file, false)
-                                        {
-                                            Ok(()) => item.enabled = false,
-                                            Err(error) => problems.push(format!("{file}: {error}")),
-                                        }
-                                    }
-                                } else if let Some(file) = &item.file {
-                                    match files::remove(&files::mods_dir(id), file) {
-                                        Ok(()) => {
-                                            item.file = None;
-                                            item.version.clear();
-                                        }
+                        for item in &mut build.mods {
+                            if !(new_game || new_loader && item.kind == Kind::Mod) {
+                                continue;
+                            }
+                            if files::is_local(&item.slug) {
+                                if let Some(file) = &item.file {
+                                    let dir = files::content_dir(id, item.kind);
+                                    match files::set_enabled(&dir, file, false) {
+                                        Ok(()) => item.enabled = false,
                                         Err(error) => problems.push(format!("{file}: {error}")),
                                     }
-                                } else {
-                                    item.version.clear();
                                 }
+                            } else if let Some(file) = &item.file {
+                                match files::remove_content(id, item.kind, file) {
+                                    Ok(()) => {
+                                        item.file = None;
+                                        item.version.clear();
+                                    }
+                                    Err(error) => problems.push(format!("{file}: {error}")),
+                                }
+                            } else {
+                                item.version.clear();
                             }
                         }
                     }
@@ -937,7 +1086,7 @@ impl Tessera {
                 for problem in problems {
                     self.notify(problem);
                 }
-                self.updates.retain(|(build, _), _| *build != id);
+                self.updates.retain(|(build, _, _), _| *build != id);
                 self.catalog = Catalog::default();
                 self.save();
                 self.refresh_catalog(false)
@@ -1020,14 +1169,18 @@ impl Tessera {
         let had_drawer = self.servers_open;
         let toast = self.toast.as_ref().map(|t| t.0.clone());
         let toggled = match &message {
-            Message::ToggleMod(slug) => self.current.and_then(|id| {
-                let item = self.build(id)?.mods.iter().find(|m| &m.slug == slug)?;
-                Some((id, slug.clone(), item.enabled))
+            Message::ToggleMod(kind, slug) => self.current.and_then(|id| {
+                let item = self.item(id, *kind, slug)?;
+                Some((id, *kind, slug.clone(), item.enabled))
             }),
             _ => None,
         };
 
+        let was_packs = self.page == Page::Packs;
         let task = self.handle(message);
+        if was_packs && self.page != Page::Packs {
+            self.reset_catalog();
+        }
 
         if !had_modal && self.modal.is_some() {
             self.anims.appear(Anim::Modal);
@@ -1038,11 +1191,8 @@ impl Tessera {
         if self.toast.is_some() && toast != self.toast.as_ref().map(|t| t.0.clone()) {
             self.anims.appear(Anim::Toast);
         }
-        if let Some((id, slug, before)) = toggled {
-            let after = self
-                .build(id)
-                .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
-                .map(|m| m.enabled);
+        if let Some((id, kind, slug, before)) = toggled {
+            let after = self.item(id, kind, &slug).map(|m| m.enabled);
             if after == Some(!before) {
                 self.anims.set(Anim::Switch(id, slug), !before);
             }
@@ -1071,20 +1221,17 @@ impl Tessera {
     }
 
     fn load_icons(&mut self) -> Task<Message> {
-        let Some(build) = self.current.and_then(|id| self.build(id)) else {
-            return Task::none();
-        };
-        let id = build.id;
-        let urls: Vec<String> = build
-            .mods
+        let build = self.current.and_then(|id| self.build(id));
+        let id = build.map_or(0, |b| b.id);
+        let mods = build.map_or(&[][..], |b| &b.mods);
+        let urls: Vec<String> = mods
             .iter()
             .filter_map(|m| m.icon_url.as_ref())
             .chain(self.catalog.hits.iter().filter_map(|h| h.icon_url.as_ref()))
             .filter(|url| !url.is_empty() && !self.icons.contains_key(*url))
             .cloned()
             .collect();
-        let unknown: Vec<String> = build
-            .mods
+        let unknown: Vec<String> = mods
             .iter()
             .filter(|m| m.icon_url.is_none() && !files::is_local(&m.slug))
             .filter(|m| !self.asked_icons.contains(&m.slug))
@@ -1185,6 +1332,12 @@ impl Tessera {
             }
 
             Message::Open(page) => {
+                if page == Page::Packs && self.page != Page::Packs {
+                    self.reset_catalog();
+                    self.page = page;
+                    self.notifications_open = false;
+                    return self.refresh_catalog(false);
+                }
                 if page == Page::Build && self.active().is_none() {
                     self.page = Page::Library;
                 } else {
@@ -1211,16 +1364,14 @@ impl Tessera {
                     self.notify("Нельзя менять моды, пока игра запущена");
                     return Task::none();
                 }
-                let slugs: Vec<String> = self
+                let wanted: Vec<(Kind, String)> = self
                     .updates
                     .keys()
-                    .filter(|(build, slug)| {
-                        *build == id && !self.installing.contains(&(id, slug.clone()))
-                    })
-                    .map(|(_, slug)| slug.clone())
+                    .filter(|key| key.0 == id && !self.installing.contains(*key))
+                    .map(|key| (key.1, key.2.clone()))
                     .collect();
-                if !slugs.is_empty() {
-                    return self.install(id, slugs);
+                if !wanted.is_empty() {
+                    return self.install(id, wanted);
                 }
             }
             Message::CloseTab(id) => {
@@ -1306,7 +1457,7 @@ impl Tessera {
                 return self.load_versions();
             }
             Message::JavaScanned(found) => self.java = found,
-            Message::Identified(build, found) => self.identified(build, found),
+            Message::Identified(build, kind, found) => self.identified(build, kind, found),
             Message::IconUrls(build, found) => {
                 if let Some(build) = self.build_mut(build) {
                     for item in &mut build.mods {
@@ -1381,13 +1532,15 @@ impl Tessera {
                 if generation != self.search_generation {
                     return Task::none();
                 }
-                let Some(build) = self.active() else {
+                let build = self.active();
+                if build.is_none() && self.page != Page::Packs {
                     return Task::none();
-                };
+                }
                 let query = modrinth::Search {
                     text: self.search.trim().to_string(),
-                    loader: build.loader,
-                    mc: build.mc.clone(),
+                    kind: self.catalog_kind(),
+                    loader: build.map_or(Loader::Vanilla, |b| b.loader),
+                    mc: build.map_or_else(String::new, |b| b.mc.clone()),
                     include: self.filters.include.iter().copied().collect(),
                     exclude: self.filters.exclude.iter().copied().collect(),
                     client: self.filters.client,
@@ -1414,18 +1567,18 @@ impl Tessera {
                     }
                 }
             }
-            Message::Install(slug) => {
+            Message::Install(kind, slug) => {
                 if let Some(id) = self.current {
                     if self.is_running(id) {
                         self.notify("Нельзя менять моды, пока игра запущена");
                     } else {
-                        return self.install(id, vec![slug]);
+                        return self.install(id, vec![(kind, slug)]);
                     }
                 }
             }
             Message::Installed(build, requested, result) => {
-                for slug in &requested {
-                    self.installing.remove(&(build, slug.clone()));
+                for (kind, slug) in &requested {
+                    self.installing.remove(&(build, *kind, slug.clone()));
                 }
                 let launching = self
                     .run
@@ -1449,23 +1602,20 @@ impl Tessera {
                         if launching {
                             self.run = None;
                         }
-                        self.notify(format!("Не удалось установить моды. {error}"));
+                        self.notify(format!("Не удалось установить. {error}"));
                     }
                 }
             }
             Message::UpdatesFound(build, found) => {
-                for (slug, version) in found {
-                    let name = self
-                        .build(build)
-                        .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
-                        .map(|m| m.name.clone());
+                for (kind, slug, version) in found {
+                    let name = self.item(build, kind, &slug).map(|m| m.name.clone());
                     if let Some(name) = name {
                         self.record("Доступно обновление", name, true);
                     }
-                    self.updates.insert((build, slug), version);
+                    self.updates.insert((build, kind, slug), version);
                 }
             }
-            Message::ToggleMod(slug) => {
+            Message::ToggleMod(kind, slug) => {
                 let Some(id) = self.current else {
                     return Task::none();
                 };
@@ -1476,52 +1626,98 @@ impl Tessera {
                 let mut failure = None;
                 if let Some(item) = self
                     .build_mut(id)
-                    .and_then(|b| b.mods.iter_mut().find(|m| m.slug == slug))
+                    .and_then(|b| b.mods.iter_mut().find(|m| m.kind == kind && m.slug == slug))
                 {
                     let enabled = !item.enabled;
                     let moved = item.file.as_ref().map_or(Ok(()), |file| {
-                        files::set_enabled(&files::mods_dir(id), file, enabled)
+                        files::set_enabled(&files::content_dir(id, kind), file, enabled)
                     });
-                    match moved {
+                    match moved.and_then(|()| files::apply_datapacks(id)) {
                         Ok(()) => item.enabled = enabled,
                         Err(error) => failure = Some(error),
                     }
                 }
                 match failure {
-                    Some(error) => self.notify(format!("Не удалось переключить мод: {error}")),
+                    Some(error) => self.notify(format!("Не удалось переключить: {error}")),
                     None => self.save(),
                 }
             }
-            Message::DeleteMod(slug) => {
+            Message::DeleteMod(kind, slug) => {
                 let Some(id) = self.current else {
                     return Task::none();
                 };
                 if self.is_running(id) || self.is_installing(id) {
-                    self.notify("Нельзя удалять моды во время игры или установки");
+                    self.notify("Нельзя удалять во время игры или установки");
                     return Task::none();
                 }
-                let file = self
-                    .build(id)
-                    .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
-                    .and_then(|m| m.file.clone());
-                if let Some(file) = file
-                    && let Err(error) = files::remove(&files::mods_dir(id), &file)
+                let Some(item) = self.item(id, kind, &slug).cloned() else {
+                    return Task::none();
+                };
+                if let Some(file) = &item.file
+                    && let Err(error) = files::remove_content(id, kind, file)
                 {
                     self.notify(format!("Не удалось удалить {file}: {error}"));
                     return Task::none();
                 }
-                let name = self
-                    .build(id)
-                    .and_then(|b| b.mods.iter().find(|m| m.slug == slug))
-                    .map(|m| m.name.clone());
                 if let Some(build) = self.build_mut(id) {
-                    build.mods.retain(|m| m.slug != slug);
+                    build.mods.retain(|m| m.kind != kind || m.slug != slug);
                 }
                 self.save();
-                if let Some(name) = name {
-                    self.record("Удалён", name, false);
+                self.record("Удалён", item.name, false);
+            }
+            Message::ContentKind(kind) => {
+                self.kind = kind;
+                self.category = CATEGORIES[0].0;
+                self.filters = Filters::default();
+                self.catalog = Catalog::default();
+                return self.refresh_catalog(false);
+            }
+
+            Message::OpenImport => self.modal = Some(Modal::Import(String::new())),
+            Message::ImportPath(path) => {
+                if let Some(Modal::Import(value)) = &mut self.modal {
+                    *value = path;
                 }
             }
+            Message::PickPack => {
+                return Task::perform(dialog::pick_mrpack(), Message::PackPicked);
+            }
+            Message::PackPicked(result) => match result {
+                Ok(Some(path)) => return self.start_import(mrpack::Source::File(path)),
+                Ok(None) => {}
+                Err(error) => self.notify(error),
+            },
+            Message::ImportFile => {
+                if let Some(Modal::Import(path)) = &self.modal {
+                    let path = std::path::PathBuf::from(path.trim().trim_matches('"'));
+                    if path.is_file() {
+                        return self.start_import(mrpack::Source::File(path));
+                    }
+                    self.notify("Файл не найден");
+                }
+            }
+            Message::FileDropped(path) => {
+                let pack = path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("mrpack"));
+                if pack {
+                    return self.start_import(mrpack::Source::File(path));
+                }
+                self.notify("Перетаскивать можно только файлы .mrpack");
+            }
+            Message::InstallPack(slug) => {
+                return self.start_import(mrpack::Source::Project(slug));
+            }
+            Message::Import(event) => match event {
+                mrpack::ImportEvent::Progress(text) => self.import = Some(text),
+                mrpack::ImportEvent::Done(result) => {
+                    self.import = None;
+                    match result {
+                        Ok(pack) => return self.finish_import(pack),
+                        Err(error) => self.notify(format!("Импорт не удался. {error}")),
+                    }
+                }
+            },
 
             Message::Group(group) => self.group = group,
             Message::LibrarySearch(text) => self.library_search = text,
