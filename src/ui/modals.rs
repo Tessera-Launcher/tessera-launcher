@@ -31,6 +31,12 @@ pub fn view<'a>(app: &'a Tessera, modal: &'a Modal) -> Element<'a, Message> {
         Modal::Server { address, build } => server(app, address, *build),
         Modal::Login => login(app),
         Modal::Import(path) => import(path),
+        Modal::Export {
+            path,
+            settings,
+            worlds,
+            ..
+        } => export(app, path, *settings, *worlds),
         Modal::Crash {
             build,
             title,
@@ -76,6 +82,70 @@ fn crash<'a>(
     .spacing(8.0)
     .align_y(Center);
     frame(title, body.into(), footer.into())
+}
+
+fn export<'a>(
+    app: &'a Tessera,
+    path: &'a str,
+    settings: bool,
+    worlds: bool,
+) -> Element<'a, Message> {
+    let option = |label: &'static str, on: bool, change: fn(bool) -> Message| {
+        row![
+            button(text(if on { "✓" } else { "" }).size(11.0).center())
+                .width(20.0)
+                .height(20.0)
+                .padding(0)
+                .style(move |_, _| button::Style {
+                    background: Some(if on { HOVER } else { INPUT }.into()),
+                    text_color: TEXT,
+                    border: iced::Border {
+                        color: TEXT_MUTED,
+                        width: 1.0,
+                        radius: 5.0.into(),
+                    },
+                    ..Default::default()
+                })
+                .on_press(change(!on)),
+            text(label).size(12.0),
+        ]
+        .spacing(9.0)
+        .align_y(Center)
+    };
+    let body = column![
+        field(
+            "Куда сохранить",
+            row![
+                input("путь к файлу .mrpack", path, Message::ExportPath, Message::Export),
+                button(text("Обзор…").size(11.5).font(MEDIUM))
+                    .padding([9.0, 12.0])
+                    .style(style::filled(CARD, TEXT))
+                    .on_press(Message::PickExport),
+            ]
+            .spacing(8.0),
+        ),
+        option(
+            "Настройки игры и модов",
+            settings,
+            Message::ExportSettings
+        ),
+        option("Миры", worlds, Message::ExportWorlds),
+        text("Файлы с Modrinth добавятся ссылками, остальные попадут в архив целиком. Выключенные моды не экспортируются.")
+            .size(10.5)
+            .color(TEXT_MUTED),
+    ]
+    .spacing(12.0);
+    let ready = !app.exporting && !path.trim().is_empty();
+    let label = if app.exporting {
+        "Собираем…"
+    } else {
+        "Экспортировать"
+    };
+    frame(
+        "Экспорт сборки",
+        body.into(),
+        buttons(None, label, ready.then_some(Message::Export)),
+    )
 }
 
 fn import(path: &str) -> Element<'_, Message> {
@@ -393,17 +463,28 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
         body = body.push(text(error).size(11.0).color(DANGER));
     }
 
-    let delete = form.id.map(|_| {
+    let delete = form.id.map(|id| {
         let label = if form.confirm_delete {
             "Удалить вместе с файлами?"
         } else {
             "Удалить"
         };
-        button(text(label).size(11.5).font(SEMIBOLD).color(DANGER))
-            .padding([8.0, 8.0])
-            .style(style::ghost(DANGER))
-            .on_press(Message::DeleteBuild)
-            .into()
+        let mut left = row![
+            button(text(label).size(11.5).font(SEMIBOLD).color(DANGER))
+                .padding([8.0, 8.0])
+                .style(style::ghost(DANGER))
+                .on_press(Message::DeleteBuild)
+        ]
+        .spacing(4.0);
+        if !form.confirm_delete {
+            left = left.push(
+                button(text("Экспорт .mrpack").size(11.5).font(MEDIUM))
+                    .padding([8.0, 8.0])
+                    .style(style::ghost(TEXT))
+                    .on_press(Message::OpenExport(id)),
+            );
+        }
+        left.into()
     });
 
     let title = if form.id.is_some() {
