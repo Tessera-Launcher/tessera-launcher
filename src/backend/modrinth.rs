@@ -69,6 +69,45 @@ struct VersionFile {
 #[derive(Debug, Deserialize)]
 struct Hashes {
     sha512: String,
+    #[serde(default)]
+    sha1: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Located {
+    pub url: String,
+    pub sha1: String,
+    pub size: u64,
+}
+
+pub async fn locate(hashes: Vec<String>) -> Result<HashMap<String, Located>, String> {
+    if hashes.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let client = net::client()?;
+    let request = client
+        .post(format!("{}/version_files", api()))
+        .json(&serde_json::json!({ "hashes": hashes, "algorithm": "sha512" }));
+    let body = net::bytes(request)
+        .await
+        .map_err(|e| format!("Modrinth: {e}"))?;
+    let versions: HashMap<String, Version> = serde_json::from_slice(&body)
+        .map_err(|e| format!("Modrinth прислал непонятный ответ: {e}"))?;
+    Ok(versions
+        .into_iter()
+        .filter_map(|(hash, version)| {
+            let file = version
+                .files
+                .into_iter()
+                .find(|f| f.hashes.sha512.eq_ignore_ascii_case(&hash))?;
+            let found = Located {
+                url: file.url,
+                sha1: file.hashes.sha1,
+                size: file.size,
+            };
+            (!found.sha1.is_empty()).then_some((hash, found))
+        })
+        .collect())
 }
 
 #[derive(Debug, Deserialize)]
