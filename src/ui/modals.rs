@@ -9,7 +9,7 @@ use crate::message::{Field, Message};
 use crate::model::{Gc, Loader, java_major};
 use crate::theme::*;
 use crate::ui::widgets::{
-    avatar_handle, badge, cube, emblem_tile, icon_button, line, picture_tile,
+    avatar_handle, badge, cube, emblem_tile, icon_button, line, picture_tile, scroll,
 };
 use crate::ui::{icons, style};
 
@@ -31,7 +31,51 @@ pub fn view<'a>(app: &'a Tessera, modal: &'a Modal) -> Element<'a, Message> {
         Modal::Server { address, build } => server(app, address, *build),
         Modal::Login => login(app),
         Modal::Import(path) => import(path),
+        Modal::Crash {
+            build,
+            title,
+            reason,
+        } => crash(app, *build, title, reason),
     }
+}
+
+fn crash<'a>(
+    app: &'a Tessera,
+    build: u64,
+    title: &'a str,
+    reason: &'a str,
+) -> Element<'a, Message> {
+    let log: Vec<&str> = app
+        .logs
+        .get(&build)
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    let name = app.build(build).map_or("", |b| b.name.as_str());
+    let body = column![
+        text(name).size(11.0).color(TEXT_MUTED),
+        container(scroll(text(reason).size(12.0).width(Fill))).max_height(180.0),
+    ]
+    .spacing(8.0);
+    let secondary = |label: &'static str, message: Message| {
+        button(text(label).size(11.5).font(MEDIUM))
+            .padding([8.0, 12.0])
+            .style(style::filled(CARD, TEXT))
+            .on_press(message)
+    };
+    let footer = row![
+        secondary("Скопировать лог", Message::Copy(log.join("\n"))),
+        Space::new().width(Fill),
+        secondary("Закрыть", Message::CloseModal),
+        button(text("Открыть логи").size(11.5).font(SEMIBOLD))
+            .padding([8.0, 12.0])
+            .style(style::primary)
+            .on_press(Message::ShowLogs(build)),
+    ]
+    .spacing(8.0)
+    .align_y(Center);
+    frame(title, body.into(), footer.into())
 }
 
 fn import(path: &str) -> Element<'_, Message> {
