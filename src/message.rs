@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use iced::{Point, Size, window};
 
 use crate::anim::Anim;
@@ -7,13 +9,15 @@ use crate::backend::game::GameEvent;
 use crate::backend::icons::Picture;
 use crate::backend::java::Installed;
 use crate::backend::modrinth::Found;
+use crate::backend::mrpack::ImportEvent;
 use crate::backend::ping::Status;
-use crate::model::{Gc, InstalledMod, Loader};
+use crate::model::{Gc, InstalledMod, Kind, Loader};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Build,
     Library,
+    Packs,
     Settings,
 }
 
@@ -82,11 +86,21 @@ pub enum Message {
     Sort(&'static str),
     RunSearch(u64),
     SearchDone(u64, Result<Found, String>),
-    Install(String),
-    Installed(u64, Vec<String>, Result<Vec<InstalledMod>, String>),
-    UpdatesFound(u64, Vec<(String, String)>),
-    ToggleMod(String),
-    DeleteMod(String),
+    Install(Kind, String),
+    Installed(u64, Vec<(Kind, String)>, Result<Vec<InstalledMod>, String>),
+    UpdatesFound(u64, Vec<(Kind, String, String)>),
+    ToggleMod(Kind, String),
+    DeleteMod(Kind, String),
+    ContentKind(Kind),
+
+    OpenImport,
+    ImportPath(String),
+    PickPack,
+    PackPicked(Result<Option<PathBuf>, String>),
+    ImportFile,
+    FileDropped(PathBuf),
+    InstallPack(String),
+    Import(ImportEvent),
 
     Group(Option<String>),
     LibrarySearch(String),
@@ -103,7 +117,7 @@ pub enum Message {
 
     GameVersions(Result<Vec<String>, String>),
     LoaderVersions(Loader, String, Result<Vec<String>, String>),
-    Identified(u64, Vec<(String, InstalledMod)>),
+    Identified(u64, Kind, Vec<(String, InstalledMod)>),
     IconUrls(u64, Vec<(String, String)>),
     RetryVersions,
     Supported(Loader, Result<Vec<String>, String>),
