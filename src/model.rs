@@ -137,6 +137,8 @@ pub struct Build {
     pub tab: bool,
     pub last_launch: Option<u64>,
     pub mods: Vec<InstalledMod>,
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 impl Build {
