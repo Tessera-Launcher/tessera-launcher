@@ -1,11 +1,16 @@
-use iced::widget::{Space, button, column, container, pick_list, row, slider, text, text_input};
-use iced::{Center, Color, Element, Fill, Length};
+use iced::mouse::Interaction;
+use iced::widget::{
+    Space, button, column, container, mouse_area, pick_list, row, slider, text, text_input,
+};
+use iced::{Bottom, Center, Color, Element, Fill, Length};
 
-use crate::app::{Auth, Form, Modal, Tessera};
+use crate::app::{Auth, Avatar, Form, Modal, Tessera};
 use crate::message::{Field, Message};
 use crate::model::{Gc, Loader, java_major};
 use crate::theme::*;
-use crate::ui::widgets::{badge, cube, icon_button, line};
+use crate::ui::widgets::{
+    avatar_handle, badge, cube, emblem_tile, icon_button, line, picture_tile,
+};
 use crate::ui::{icons, style};
 
 const WIDTH: f32 = 460.0;
@@ -253,61 +258,73 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
     ]
     .spacing(6.0);
 
-    let mut body = column![
-        field(
-            "Название сборки",
-            input(
-                "Название",
-                &form.name,
-                |v| Message::Form(Field::Name(v)),
-                Message::SaveBuild
-            ),
-        ),
-        field("Ядро / Загрузчик API", loaders),
-        row![
-            field("Версия загрузчика / API", version),
-            field("Версия Minecraft", minecraft),
-        ]
-        .spacing(10.0),
-        row![
-            field(
-                "Группа",
-                pick_list(
-                    app.library.groups.as_slice(),
-                    (!form.group.is_empty()).then(|| form.group.clone()),
-                    |g| Message::Form(Field::Group(g)),
+    let mut body = column![identity(form)].spacing(12.0);
+
+    match form.id.and_then(|id| app.build(id)) {
+        Some(current) => {
+            body = body.push(field(
+                "Версия и загрузчик",
+                container(
+                    text(current.version_line())
+                        .size(12.0)
+                        .color(TEXT_SECONDARY),
                 )
-                .placeholder("Без группы")
                 .width(Fill)
-                .text_size(12.0)
                 .padding(9.0)
-                .style(style::select)
-                .menu_style(style::options),
-            ),
-            field(
-                "Java / JVM",
-                pick_list(javas, Some(Java(major, form.gc)), |j: Java| {
-                    Message::Form(Field::Gc(j.1))
-                })
-                .width(Fill)
-                .text_size(12.0)
-                .padding(9.0)
-                .style(style::select)
-                .menu_style(style::options),
-            ),
-        ]
-        .spacing(10.0),
-        memory,
-    ]
-    .spacing(12.0);
+                .style(style::boxed(CARD, Color::TRANSPARENT, 7.0)),
+            ));
+        }
+        None => {
+            body = body.push(field("Ядро / Загрузчик API", loaders)).push(
+                row![
+                    field("Версия загрузчика / API", version),
+                    field("Версия Minecraft", minecraft),
+                ]
+                .spacing(10.0),
+            );
+        }
+    }
+
+    body = body
+        .push(
+            row![
+                field(
+                    "Группа",
+                    pick_list(
+                        app.library.groups.as_slice(),
+                        (!form.group.is_empty()).then(|| form.group.clone()),
+                        |g| Message::Form(Field::Group(g)),
+                    )
+                    .placeholder("Без группы")
+                    .width(Fill)
+                    .text_size(12.0)
+                    .padding(9.0)
+                    .style(style::select)
+                    .menu_style(style::options),
+                ),
+                field(
+                    "Java / JVM",
+                    pick_list(javas, Some(Java(major, form.gc)), |j: Java| {
+                        Message::Form(Field::Gc(j.1))
+                    })
+                    .width(Fill)
+                    .text_size(12.0)
+                    .padding(9.0)
+                    .style(style::select)
+                    .menu_style(style::options),
+                ),
+            ]
+            .spacing(10.0),
+        )
+        .push(memory);
 
     if locked {
         body = body.push(
-            text("Сборка занята: сохранятся только название и группа.")
+            text("Сборка занята: память и Java не изменятся.")
                 .size(11.0)
                 .color(DANGER),
         );
-    } else if failed {
+    } else if form.id.is_none() && failed {
         body = body.push(
             row![
                 text("Список версий не загрузился. Проверьте интернет.")
@@ -322,7 +339,7 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
             .spacing(10.0)
             .align_y(Center),
         );
-    } else if waiting {
+    } else if form.id.is_none() && waiting {
         body = body.push(
             text("Определяем последние версии…")
                 .size(11.0)
@@ -359,6 +376,50 @@ fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message> {
             app.form_error(form).is_none().then_some(Message::SaveBuild),
         ),
     )
+}
+
+fn identity<'a>(form: &'a Form) -> Element<'a, Message> {
+    let (tile, custom): (Element<'a, Message>, bool) = match (&form.avatar, form.id) {
+        (Avatar::New(_, handle), _) => (picture_tile(handle.clone(), 56.0), true),
+        (Avatar::Keep(Some(name)), Some(id)) => (picture_tile(avatar_handle(id, name), 56.0), true),
+        _ => (emblem_tile(form.loader, 56.0), false),
+    };
+    let tile = mouse_area(tile)
+        .on_press(Message::PickAvatar)
+        .interaction(Interaction::Pointer);
+    let link = |label: &'static str, message: Message| {
+        button(text(label).size(10.5).color(TEXT_MUTED))
+            .padding(0)
+            .style(style::ghost(TEXT_MUTED))
+            .on_press(message)
+    };
+    let mut label = row![
+        text("Название сборки")
+            .size(11.0)
+            .color(TEXT_SECONDARY)
+            .width(Fill),
+        link("Выбрать картинку", Message::PickAvatar),
+    ]
+    .spacing(10.0);
+    if custom {
+        label = label.push(link("Убрать", Message::RemoveAvatar));
+    }
+    row![
+        tile,
+        column![
+            label,
+            input(
+                "Название",
+                &form.name,
+                |v| Message::Form(Field::Name(v)),
+                Message::SaveBuild
+            ),
+        ]
+        .spacing(6.0),
+    ]
+    .spacing(12.0)
+    .align_y(Bottom)
+    .into()
 }
 
 fn group<'a>(name: &'a str) -> Element<'a, Message> {
