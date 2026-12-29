@@ -2,7 +2,7 @@ use iced::widget::{Space, button, column, container, pick_list, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
-use crate::app::{CATEGORIES, SORTS, SOURCES, Tessera, tags};
+use crate::app::{CATEGORIES, INSTALLED_SORTS, SORTS, SOURCES, Tessera, tags};
 use crate::backend::modrinth::Hit;
 use crate::message::{Message, Section};
 use crate::model::{Build, InstalledMod, Kind, Loader};
@@ -58,7 +58,14 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     if app.section == Section::Installed && kind == Kind::Mod {
         toolbar = toolbar.push(dropdown(categories, app.category, Message::Category));
     }
-    let toolbar = toolbar.push(dropdown(sorts, app.sort, Message::Sort));
+    let toolbar = toolbar.push(match app.section {
+        Section::Installed => dropdown(
+            &INSTALLED_SORTS[..],
+            app.installed_sort,
+            Message::SortInstalled,
+        ),
+        Section::Catalog => dropdown(sorts, app.sort, Message::Sort),
+    });
 
     let blocked = build.loader == Loader::Vanilla && kind.needs_loader();
     let body = match app.section {
@@ -204,10 +211,10 @@ fn installed<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                     .contains(&query)
         })
         .collect();
-    match app.sort {
-        "По названию" => shown.sort_by(|a, b| a.name.cmp(&b.name)),
-        "По популярности" => shown.sort_by_key(|m| std::cmp::Reverse(m.downloads)),
-        _ => {}
+    if app.installed_sort == INSTALLED_SORTS[1] {
+        shown.sort_by_key(|m| m.name.to_lowercase());
+    } else {
+        shown.sort_by_key(|m| std::cmp::Reverse(m.downloads));
     }
 
     if shown.is_empty() {
