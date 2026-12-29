@@ -39,7 +39,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 
     let header = row![
         row![
-            pack_tile(build.loader),
+            pack_tile(build),
             text(&build.name).size(18.0).font(BOLD),
             container(
                 text(build.version_line())
