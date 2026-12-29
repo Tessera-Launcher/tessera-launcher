@@ -25,7 +25,43 @@ pub fn view<'a>(app: &'a Tessera, modal: &'a Modal) -> Element<'a, Message> {
         Modal::Group(name) => group(name),
         Modal::Server { address, build } => server(app, address, *build),
         Modal::Login => login(app),
+        Modal::Import(path) => import(path),
     }
+}
+
+fn import(path: &str) -> Element<'_, Message> {
+    let action = |label: &'static str, message: Option<Message>| {
+        button(text(label).size(12.0).font(SEMIBOLD))
+            .padding([8.0, 14.0])
+            .style(style::primary)
+            .on_press_maybe(message)
+    };
+    let body = column![
+        action("Выбрать файл…", Some(Message::PickPack)),
+        text("или перетащите .mrpack в окно лаунчера, или вставьте путь")
+            .size(11.0)
+            .color(TEXT_MUTED),
+        text_input("путь к файлу .mrpack", path)
+            .on_input(Message::ImportPath)
+            .on_submit(Message::ImportFile)
+            .size(12.0)
+            .padding([9.0, 10.0])
+            .style(style::input),
+    ]
+    .spacing(12.0);
+    let footer = row![
+        Space::new().width(Fill),
+        button(text("Отмена").size(12.0).font(MEDIUM))
+            .padding([8.0, 14.0])
+            .style(style::chip(false))
+            .on_press(Message::CloseModal),
+        action(
+            "Импортировать",
+            (!path.trim().is_empty()).then_some(Message::ImportFile)
+        ),
+    ]
+    .spacing(8.0);
+    frame("Импорт сборки", body.into(), footer.into())
 }
 
 fn frame<'a>(
