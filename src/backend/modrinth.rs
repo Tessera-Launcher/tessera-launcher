@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex};
 use serde::Deserialize;
 
 use crate::backend::{files, net};
-use crate::model::{InstalledMod, Loader};
+use crate::model::{InstalledMod, Kind, Loader};
 
 const API: &str = "https://api.modrinth.com/v2";
 
@@ -95,6 +95,7 @@ async fn get<T: serde::de::DeserializeOwned>(
 
 #[derive(Debug, Clone)]
 pub struct Search {
+    pub kind: Kind,
     pub text: String,
     pub loader: Loader,
     pub mc: String,
@@ -116,12 +117,33 @@ pub const PAGE: usize = 20;
 const BATCH: u32 = 40;
 const ROUNDS: u32 = 5;
 
+fn version_loader(kind: Kind, loader: Loader) -> &'static str {
+    match kind {
+        Kind::Mod | Kind::Modpack => loader.slug(),
+        Kind::ResourcePack => "minecraft",
+        Kind::Shader => "iris",
+        Kind::DataPack => "datapack",
+    }
+}
+
 fn facets(search: &Search) -> Vec<Vec<String>> {
-    let mut facets = vec![
-        vec!["project_type:mod".to_string()],
-        vec![format!("categories:{}", search.loader.slug())],
-        vec![format!("versions:{}", search.mc)],
-    ];
+    let one = |facet: &str| vec![facet.to_string()];
+    let mut facets = match search.kind {
+        Kind::Mod => vec![
+            one("project_type:mod"),
+            vec![format!("categories:{}", search.loader.slug())],
+        ],
+        Kind::ResourcePack => vec![one("project_type:resourcepack")],
+        Kind::Shader => vec![one("project_type:shader"), one("categories:iris")],
+        Kind::DataPack => vec![one("categories:datapack")],
+        Kind::Modpack => vec![
+            one("project_type:modpack"),
+            vec!["categories:fabric".into(), "categories:neoforge".into()],
+        ],
+    };
+    if search.kind != Kind::Modpack {
+        facets.push(vec![format!("versions:{}", search.mc)]);
+    }
     facets.extend(
         search
             .include
@@ -134,11 +156,12 @@ fn facets(search: &Search) -> Vec<Vec<String>> {
             .iter()
             .map(|c| vec![format!("categories!={c}")]),
     );
+    let environment = matches!(search.kind, Kind::Mod | Kind::Modpack);
     for (wanted, side) in [
         (search.client, "client_side"),
         (search.server, "server_side"),
     ] {
-        if wanted {
+        if wanted && environment {
             facets.push(vec![format!("{side}:required"), format!("{side}:optional")]);
         }
     }
@@ -169,7 +192,12 @@ pub async fn search(search: Search) -> Result<Found, String> {
         }
         let total = response.total_hits;
         for group in response.hits.chunks(8) {
-            let verdicts = compatible(&client, group, search.loader, &search.mc).await;
+            let verdicts = if search.kind == Kind::Modpack {
+                vec![true; group.len()]
+            } else {
+                let loader = version_loader(search.kind, search.loader);
+                compatible(&client, group, loader, &search.mc).await
+            };
             for (hit, fits) in group.iter().zip(verdicts) {
                 offset += 1;
                 if fits {
@@ -191,11 +219,11 @@ pub async fn search(search: Search) -> Result<Found, String> {
     })
 }
 
-type Compatibility = HashMap<(String, Loader, String), bool>;
+type Compatibility = HashMap<(String, &'static str, String), bool>;
 
 static COMPATIBLE: LazyLock<Mutex<Compatibility>> = LazyLock::new(Mutex::default);
 
-async fn supports(client: reqwest::Client, slug: String, loader: Loader, mc: String) -> bool {
+async fn supports(client: reqwest::Client, slug: String, loader: &'static str, mc: String) -> bool {
     let key = (slug, loader, mc);
     if let Some(known) = COMPATIBLE.lock().ok().and_then(|c| c.get(&key).copied()) {
         return known;
@@ -204,7 +232,7 @@ async fn supports(client: reqwest::Client, slug: String, loader: Loader, mc: Str
         &client,
         &format!("/project/{}/version", key.0),
         &[
-            ("loaders", format!("[\"{}\"]", loader.slug())),
+            ("loaders", format!("[\"{loader}\"]")),
             ("game_versions", format!("[\"{}\"]", key.2)),
             ("include_changelog", "false".to_string()),
         ],
@@ -220,7 +248,12 @@ async fn supports(client: reqwest::Client, slug: String, loader: Loader, mc: Str
     found
 }
 
-async fn compatible(client: &reqwest::Client, hits: &[Hit], loader: Loader, mc: &str) -> Vec<bool> {
+async fn compatible(
+    client: &reqwest::Client,
+    hits: &[Hit],
+    loader: &'static str,
+    mc: &str,
+) -> Vec<bool> {
     let checks: Vec<_> = hits
         .iter()
         .map(|hit| {
@@ -242,6 +275,7 @@ async fn compatible(client: &reqwest::Client, hits: &[Hit], loader: Loader, mc: 
 async fn latest(
     client: &reqwest::Client,
     project: &str,
+    kind: Kind,
     loader: Loader,
     mc: &str,
 ) -> Result<Version, String> {
@@ -249,12 +283,12 @@ async fn latest(
         client,
         &format!("/project/{project}/version"),
         &[
-            ("loaders", format!("[\"{}\"]", loader.slug())),
+            ("loaders", format!("[\"{}\"]", version_loader(kind, loader))),
             ("game_versions", format!("[\"{mc}\"]")),
         ],
     )
     .await?;
-    newest(versions).ok_or_else(|| format!("{project}: нет версии для {} {mc}", loader.label()))
+    newest(versions).ok_or_else(|| format!("{project}: нет версии для Minecraft {mc}"))
 }
 
 fn newest(mut versions: Vec<Version>) -> Option<Version> {
@@ -263,29 +297,58 @@ fn newest(mut versions: Vec<Version>) -> Option<Version> {
 }
 
 pub async fn updates(
-    installed: Vec<(String, String)>,
+    installed: Vec<(Kind, String, String)>,
     loader: Loader,
     mc: String,
-) -> Vec<(String, String)> {
+) -> Vec<(Kind, String, String)> {
     let Ok(client) = net::client() else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for (slug, version) in installed {
+    for (kind, slug, version) in installed {
         if files::is_local(&slug) {
             continue;
         }
-        if let Ok(newest) = latest(&client, &slug, loader, &mc).await
+        if let Ok(newest) = latest(&client, &slug, kind, loader, &mc).await
             && newest.version_number != version
         {
-            found.push((slug, newest.version_number));
+            found.push((kind, slug, newest.version_number));
         }
     }
     found
 }
 
-async fn download(client: &reqwest::Client, file: &VersionFile, dir: &Path) -> Result<(), String> {
-    if !files::safe_file_name(&file.filename) {
+pub async fn download_pack(slug: &str, target: &Path) -> Result<(), String> {
+    let client = net::client()?;
+    let versions: Vec<Version> = get(
+        &client,
+        &format!("/project/{slug}/version"),
+        &[("loaders", "[\"fabric\",\"neoforge\"]".to_string())],
+    )
+    .await?;
+    let version = newest(versions).ok_or("У сборки нет версии на Fabric или NeoForge")?;
+    let file = version
+        .files
+        .iter()
+        .find(|f| f.primary)
+        .or_else(|| version.files.first())
+        .ok_or("У версии сборки нет файлов")?;
+    let bytes = net::bytes(client.get(&file.url)).await?;
+    if !files::sha512(&bytes).eq_ignore_ascii_case(&file.hashes.sha512) {
+        return Err("Скачанная сборка повреждена: SHA-512 не совпал".into());
+    }
+    tokio::fs::write(target, bytes)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn download(
+    client: &reqwest::Client,
+    file: &VersionFile,
+    dir: &Path,
+    extension: &str,
+) -> Result<(), String> {
+    if !files::safe_file_name(&file.filename, extension) {
         return Err(format!("Подозрительное имя файла: {}", file.filename));
     }
     let target = dir.join(&file.filename);
@@ -313,8 +376,16 @@ async fn download(client: &reqwest::Client, file: &VersionFile, dir: &Path) -> R
         .map_err(|e| e.to_string())
 }
 
-pub async fn identify(dir: std::path::PathBuf, names: Vec<String>) -> Vec<(String, InstalledMod)> {
-    try_identify(dir, names).await.unwrap_or_default()
+pub async fn identify(
+    kind: Kind,
+    dir: std::path::PathBuf,
+    names: Vec<String>,
+) -> Vec<(String, InstalledMod)> {
+    let mut found = try_identify(dir, names).await.unwrap_or_default();
+    for (_, item) in &mut found {
+        item.kind = kind;
+    }
+    found
 }
 
 async fn try_identify(
@@ -356,6 +427,7 @@ async fn try_identify(
             continue;
         };
         let item = InstalledMod {
+            kind: Kind::Mod,
             icon_url: Some(project.icon_url.clone().unwrap_or_default()),
             slug: project.slug.clone(),
             name: project.title.clone(),
@@ -390,25 +462,34 @@ pub async fn icon_urls(slugs: Vec<String>) -> Vec<(String, String)> {
 }
 
 pub async fn install(
-    wanted: Vec<String>,
-    present: Vec<String>,
+    wanted: Vec<(Kind, String)>,
+    present: Vec<(Kind, String)>,
     loader: Loader,
     mc: String,
-    dir: std::path::PathBuf,
+    instance: std::path::PathBuf,
 ) -> Result<Vec<InstalledMod>, String> {
     let client = net::client()?;
-    let mut queue: Vec<(String, bool)> = wanted.into_iter().map(|slug| (slug, true)).collect();
-    let mut seen: Vec<String> = Vec::new();
+    let mut queue: Vec<(Kind, String, bool)> = wanted
+        .into_iter()
+        .map(|(kind, slug)| (kind, slug, true))
+        .collect();
+    if queue.iter().any(|item| item.0 == Kind::Shader) {
+        queue.push((Kind::Mod, "iris".into(), false));
+    }
+    let mut seen: Vec<(Kind, String)> = Vec::new();
     let mut result = Vec::new();
 
-    while let Some((key, requested)) = queue.pop() {
+    while let Some((kind, key, requested)) = queue.pop() {
         let project: Project = get(&client, &format!("/project/{key}"), &[]).await?;
-        if seen.contains(&project.id) || (!requested && present.contains(&project.slug)) {
+        let identity = (kind, project.id.clone());
+        if seen.contains(&identity)
+            || (!requested && present.contains(&(kind, project.slug.clone())))
+        {
             continue;
         }
-        seen.push(project.id.clone());
+        seen.push(identity);
 
-        let version = latest(&client, &project.id, loader, &mc).await?;
+        let version = latest(&client, &project.id, kind, loader, &mc).await?;
         debug_assert_eq!(version.project_id, project.id);
         let file = version
             .files
@@ -416,17 +497,21 @@ pub async fn install(
             .find(|f| f.primary)
             .or_else(|| version.files.first())
             .ok_or_else(|| format!("{}: у версии нет файлов", project.title))?;
-        download(&client, file, &dir).await?;
+        let dir = instance.join(kind.folder());
+        download(&client, file, &dir, kind.extension()).await?;
 
-        for dependency in &version.dependencies {
-            if dependency.dependency_type == "required"
-                && let Some(id) = &dependency.project_id
-            {
-                queue.push((id.clone(), false));
+        if kind == Kind::Mod {
+            for dependency in &version.dependencies {
+                if dependency.dependency_type == "required"
+                    && let Some(id) = &dependency.project_id
+                {
+                    queue.push((Kind::Mod, id.clone(), false));
+                }
             }
         }
 
         result.push(InstalledMod {
+            kind,
             icon_url: Some(project.icon_url.unwrap_or_default()),
             slug: project.slug,
             name: project.title,
