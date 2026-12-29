@@ -1,6 +1,9 @@
 use std::io::Write;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
+use iced::futures::channel::oneshot;
 use lighty_launcher::auth::UserProfile;
 use lighty_launcher::event::{Event, EventBus, JavaEvent, LaunchEvent};
 use lighty_launcher::java::JavaDistribution;
@@ -18,6 +21,7 @@ pub enum GameEvent {
     Line(String),
     Exited(Option<i32>),
     Failed(String),
+    Cancelled,
 }
 
 #[derive(Debug, Clone)]
@@ -101,6 +105,7 @@ async fn forward(
     sender: UnboundedSender<GameEvent>,
     ready: tokio::sync::oneshot::Sender<()>,
     mut log: Option<std::fs::File>,
+    installing_java: Arc<AtomicBool>,
 ) {
     let mut events = bus.subscribe();
     let _ = ready.send(());
@@ -113,6 +118,15 @@ async fn forward(
             Err(error) if error.to_string().to_lowercase().contains("closed") => break,
             Err(_) => continue,
         };
+        match &event {
+            Event::Java(JavaEvent::JavaDownloadStarted { .. }) => {
+                installing_java.store(true, Ordering::Relaxed);
+            }
+            Event::Java(JavaEvent::JavaExtractionCompleted { .. }) | Event::Launch(_) => {
+                installing_java.store(false, Ordering::Relaxed);
+            }
+            _ => {}
+        }
         let message = match event {
             Event::Java(JavaEvent::JavaDownloadStarted { total_bytes, .. }) => {
                 java.start(total_bytes);
@@ -155,61 +169,91 @@ async fn forward(
     }
 }
 
-pub fn launch(request: Request, profile: UserProfile) -> UnboundedReceiver<GameEvent> {
-    worker(move |sender| async move {
-        let bus = EventBus::new(4096);
-        let (ready, subscribed) = tokio::sync::oneshot::channel();
-        let log = log_file(request.build);
-        let forwarder = tokio::spawn(forward(bus.clone(), sender.clone(), ready, log));
-        let _ = subscribed.await;
-        let _ = sender.unbounded_send(GameEvent::Stage("Проверка аккаунта", None));
-        let profile = account::refreshed(&request.client_id)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or(profile);
-        let _ = sender.unbounded_send(GameEvent::Stage("Получение метаданных", None));
+async fn run(
+    request: Request,
+    profile: UserProfile,
+    sender: UnboundedSender<GameEvent>,
+    installing_java: Arc<AtomicBool>,
+) {
+    let bus = EventBus::new(4096);
+    let (ready, subscribed) = tokio::sync::oneshot::channel();
+    let log = log_file(request.build);
+    let forwarder = tokio::spawn(forward(
+        bus.clone(),
+        sender.clone(),
+        ready,
+        log,
+        installing_java,
+    ));
+    let _ = subscribed.await;
+    let _ = sender.unbounded_send(GameEvent::Stage("Проверка аккаунта", None));
+    let profile = account::refreshed(&request.client_id)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(profile);
 
-        let _ = sender.unbounded_send(GameEvent::Stage("Поиск Java", None));
-        let mut version = request.version();
-        let java_dirs = version.java_dirs().to_path_buf();
+    let _ = sender.unbounded_send(GameEvent::Stage("Поиск Java", None));
+    let mut version = request.version();
+    let java_dirs = version.java_dirs().to_path_buf();
+    let major = java::required(&request.mc);
+    let _ = tokio::task::spawn_blocking(move || java::adopt(&java_dirs, major)).await;
+    let build = request.build;
+    if let Ok(Err(error)) = tokio::task::spawn_blocking(move || files::apply_datapacks(build)).await
+    {
+        let _ = sender.unbounded_send(GameEvent::Line(format!("Датапаки: {error}")));
+    }
+    let _ = sender.unbounded_send(GameEvent::Stage("Получение метаданных", None));
+    let memory = format!("{}G", request.memory_gb);
+    let mut jvm = version
+        .launch(&profile, JavaDistribution::Temurin)
+        .with_event_bus(&bus)
+        .with_jvm_options()
+        .set("Xmx", memory)
+        .set("Xms", "512M");
+    for flag in request.gc.jvm_flags() {
+        jvm = jvm.set(format!("XX:{flag}"), "");
+    }
+    let mut builder = jvm.done();
+    if let Some(server) = &request.server {
+        let mut arguments = builder.with_arguments();
+        for (key, value) in server_arguments(&request.mc, server) {
+            arguments = arguments.set(key, value);
+        }
+        builder = arguments.done();
+    }
+
+    match builder.run().await {
+        Ok(()) => {
+            let _ = forwarder.await;
+        }
+        Err(error) => {
+            forwarder.abort();
+            let _ = sender.unbounded_send(GameEvent::Failed(error.to_string()));
+        }
+    }
+}
+
+pub fn launch(
+    request: Request,
+    profile: UserProfile,
+) -> (UnboundedReceiver<GameEvent>, oneshot::Sender<()>) {
+    let (cancel, cancelled) = oneshot::channel();
+    let events = worker(move |sender| async move {
+        let installing_java = Arc::new(AtomicBool::new(false));
+        let java_dirs = request.version().java_dirs().to_path_buf();
         let major = java::required(&request.mc);
-        let _ = tokio::task::spawn_blocking(move || java::adopt(&java_dirs, major)).await;
-        let build = request.build;
-        if let Ok(Err(error)) =
-            tokio::task::spawn_blocking(move || files::apply_datapacks(build)).await
-        {
-            let _ = sender.unbounded_send(GameEvent::Line(format!("Датапаки: {error}")));
-        }
-        let memory = format!("{}G", request.memory_gb);
-        let mut jvm = version
-            .launch(&profile, JavaDistribution::Temurin)
-            .with_event_bus(&bus)
-            .with_jvm_options()
-            .set("Xmx", memory)
-            .set("Xms", "512M");
-        for flag in request.gc.jvm_flags() {
-            jvm = jvm.set(format!("XX:{flag}"), "");
-        }
-        let mut builder = jvm.done();
-        if let Some(server) = &request.server {
-            let mut arguments = builder.with_arguments();
-            for (key, value) in server_arguments(&request.mc, server) {
-                arguments = arguments.set(key, value);
-            }
-            builder = arguments.done();
-        }
-
-        match builder.run().await {
-            Ok(()) => {
-                let _ = forwarder.await;
-            }
-            Err(error) => {
-                forwarder.abort();
-                let _ = sender.unbounded_send(GameEvent::Failed(error.to_string()));
+        tokio::select! {
+            () = run(request, profile, sender.clone(), installing_java.clone()) => {}
+            Ok(()) = cancelled => {
+                if installing_java.load(Ordering::Relaxed) {
+                    java::discard(&java_dirs, major);
+                }
+                let _ = sender.unbounded_send(GameEvent::Cancelled);
             }
         }
-    })
+    });
+    (events, cancel)
 }
 
 pub async fn stop(request: Request, pid: u32) -> Result<(), String> {
