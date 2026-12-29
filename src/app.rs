@@ -2,7 +2,9 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iced::Color;
+use iced::futures::channel::oneshot;
 use iced::keyboard::{self, Key, key::Named};
+use iced::task;
 use iced::theme::{Palette, palette::Extended};
 use iced::widget::image;
 use iced::{Element, Point, Size, Subscription, Task, Theme, window};
@@ -16,7 +18,7 @@ use crate::backend::game::{self, GameEvent};
 use crate::backend::modrinth::{self, Hit};
 use crate::backend::ping::{self, Status};
 use crate::backend::system::Memory;
-use crate::backend::{self, avatar, dialog, files, icons, java, mrpack, storage, versions};
+use crate::backend::{self, avatar, crash, dialog, files, icons, java, mrpack, storage, versions};
 use crate::message::{Field, Message, Page, Section, Tab};
 use crate::model::{Activity, Build, Gc, InstalledMod, Kind, Library, Loader, Server, java_major};
 use crate::tabs::{self, TabDrag};
@@ -187,9 +189,17 @@ impl Form {
 pub enum Modal {
     Build(Form),
     Group(String),
-    Server { address: String, build: u64 },
+    Server {
+        address: String,
+        build: u64,
+    },
     Login,
     Import(String),
+    Crash {
+        build: u64,
+        title: &'static str,
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -202,6 +212,10 @@ pub enum Auth {
 
 pub struct Run {
     pub request: game::Request,
+    cancel: Option<oneshot::Sender<()>>,
+    download: Option<task::Handle>,
+    watch: crash::Watch,
+    pub stopping: bool,
     pub pid: Option<u32>,
     pub stage: &'static str,
     pub progress: Option<f32>,
@@ -532,7 +546,7 @@ impl Tessera {
 
     fn log(&mut self, build: u64, line: impl Into<String>) {
         let lines = self.logs.entry(build).or_default();
-        lines.push_back(line.into());
+        lines.push_back(line.into().replace('\t', "    "));
         while lines.len() > LOG_LIMIT {
             lines.pop_front();
         }
@@ -1033,6 +1047,10 @@ impl Tessera {
             .collect();
         self.run = Some(Run {
             request,
+            cancel: None,
+            download: None,
+            watch: crash::Watch::default(),
+            stopping: false,
             pid: None,
             stage: "Подготовка",
             progress: None,
@@ -1040,10 +1058,12 @@ impl Tessera {
         let next = if missing.is_empty() {
             self.start_game()
         } else {
+            let (task, handle) = self.install(build, missing).abortable();
             if let Some(run) = &mut self.run {
                 run.stage = "Загрузка модов";
+                run.download = Some(handle);
             }
-            self.install(build, missing)
+            task
         };
         Task::batch([sync, next])
     }
@@ -1061,15 +1081,20 @@ impl Tessera {
         };
         let profile = (**profile).clone();
         self.log(id, line);
-        Task::run(game::launch(request, profile), move |event| {
-            Message::Game(id, event)
-        })
+        let (events, cancel) = game::launch(request, profile);
+        if let Some(run) = &mut self.run {
+            run.cancel = Some(cancel);
+            run.download = None;
+        }
+        Task::run(events, move |event| Message::Game(id, event))
     }
 
     fn game_event(&mut self, build: u64, event: GameEvent) {
         match event {
             GameEvent::Stage(stage, progress) => {
-                if let Some(run) = &mut self.run {
+                if let Some(run) = &mut self.run
+                    && !run.stopping
+                {
                     run.stage = stage;
                     run.progress = progress;
                 }
@@ -1077,6 +1102,7 @@ impl Tessera {
             GameEvent::Started(pid) => {
                 if let Some(run) = &mut self.run {
                     run.pid = Some(pid);
+                    run.stopping = false;
                     run.stage = "Игра запущена";
                     run.progress = None;
                 }
@@ -1089,18 +1115,77 @@ impl Tessera {
                     self.record("Запуск сборки", name, false);
                 }
             }
-            GameEvent::Line(line) => self.log(build, line),
+            GameEvent::Line(line) => {
+                if let Some(run) = &mut self.run {
+                    run.watch.feed(&line);
+                }
+                self.log(build, line);
+            }
             GameEvent::Exited(code) => {
-                self.run = None;
-                let code = code.map_or("неизвестен".into(), |c| c.to_string());
-                self.log(build, format!("[Tessera] Игра закрыта, код выхода: {code}"));
+                let run = self.run.take();
+                let shown = code.map_or("неизвестен".into(), |c| c.to_string());
+                self.log(
+                    build,
+                    format!("[Tessera] Игра закрыта, код выхода: {shown}"),
+                );
+                if let Some(run) = run
+                    && !run.stopping
+                    && code != Some(0)
+                {
+                    let reason = run.watch.report(code);
+                    self.report_crash(build, "Игра вылетела", reason);
+                }
             }
             GameEvent::Failed(error) => {
                 self.run = None;
                 self.log(build, format!("[Tessera] Ошибка запуска: {error}"));
-                self.notify(format!("Не удалось запустить игру: {error}"));
+                self.report_crash(build, "Не удалось запустить игру", error);
             }
+            GameEvent::Cancelled => self.cancelled(build),
         }
+    }
+
+    fn cancelled(&mut self, build: u64) {
+        self.run = None;
+        self.log(build, "[Tessera] Запуск отменён");
+    }
+
+    fn report_crash(&mut self, build: u64, title: &'static str, reason: String) {
+        let Some(name) = self.build(build).map(|b| b.name.clone()) else {
+            return;
+        };
+        self.record(title, name.clone(), false);
+        self.notify(format!("{title}: {name}"));
+        if self.modal.is_none() {
+            self.toast = None;
+            self.modal = Some(Modal::Crash {
+                build,
+                title,
+                reason,
+            });
+        }
+    }
+
+    fn stop_game(&mut self) -> Task<Message> {
+        let Some(run) = &mut self.run else {
+            return Task::none();
+        };
+        let build = run.request.build;
+        if let Some(pid) = run.pid {
+            run.stopping = true;
+            return Task::perform(game::stop(run.request.clone(), pid), Message::Stopped);
+        }
+        if let Some(download) = run.download.take() {
+            download.abort();
+            self.installing.retain(|(id, _, _)| *id != build);
+            self.cancelled(build);
+        } else if let Some(cancel) = run.cancel.take() {
+            run.stopping = true;
+            run.stage = "Отмена…";
+            run.progress = None;
+            let _ = cancel.send(());
+        }
+        Task::none()
     }
 
     fn save_build(&mut self) -> Task<Message> {
@@ -2029,15 +2114,11 @@ impl Tessera {
                     return Task::batch([open, self.play(build, Some(address))]);
                 }
             }
-            Message::Stop => {
-                if let Some(Run {
-                    request,
-                    pid: Some(pid),
-                    ..
-                }) = &self.run
-                {
-                    return Task::perform(game::stop(request.clone(), *pid), Message::Stopped);
-                }
+            Message::Stop => return self.stop_game(),
+            Message::ShowLogs(id) => {
+                self.modal = None;
+                self.tab = Tab::Logs;
+                return self.open_tab(id);
             }
             Message::Stopped(result) => {
                 if let Err(error) = result {
