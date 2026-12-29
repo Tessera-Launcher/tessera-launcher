@@ -182,9 +182,26 @@ pub struct Library {
     pub servers: Vec<Server>,
     #[serde(default)]
     pub client_id: String,
+    #[serde(default)]
+    pub tab_order: Vec<u64>,
 }
 
 impl Library {
+    pub fn tabs(&self) -> Vec<&Build> {
+        let mut tabs: Vec<&Build> = self.builds.iter().filter(|b| b.tab).collect();
+        tabs.sort_by_key(|b| {
+            self.tab_order
+                .iter()
+                .position(|id| *id == b.id)
+                .unwrap_or(usize::MAX)
+        });
+        tabs
+    }
+
+    pub fn sync_tabs(&mut self) {
+        self.tab_order = self.tabs().iter().map(|b| b.id).collect();
+    }
+
     pub fn next_id(&self) -> u64 {
         self.builds.iter().map(|b| b.id + 1).max().unwrap_or(1)
     }
