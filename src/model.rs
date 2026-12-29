@@ -58,8 +58,57 @@ pub fn java_major(mc: &str) -> u8 {
     }
 }
 
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+pub enum Kind {
+    #[default]
+    Mod,
+    ResourcePack,
+    Shader,
+    DataPack,
+    Modpack,
+}
+
+impl Kind {
+    pub const CONTENT: [Kind; 4] = [Kind::Mod, Kind::ResourcePack, Kind::Shader, Kind::DataPack];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Mod => "Моды",
+            Kind::ResourcePack => "Ресурспаки",
+            Kind::Shader => "Шейдеры",
+            Kind::DataPack => "Датапаки",
+            Kind::Modpack => "Готовые сборки",
+        }
+    }
+
+    pub fn folder(self) -> &'static str {
+        match self {
+            Kind::Mod | Kind::Modpack => "mods",
+            Kind::ResourcePack => "resourcepacks",
+            Kind::Shader => "shaderpacks",
+            Kind::DataPack => "datapacks",
+        }
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Kind::Mod => ".jar",
+            Kind::Modpack => ".mrpack",
+            _ => ".zip",
+        }
+    }
+
+    pub fn needs_loader(self) -> bool {
+        matches!(self, Kind::Mod | Kind::Shader)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstalledMod {
+    #[serde(default)]
+    pub kind: Kind,
     #[serde(default)]
     pub icon_url: Option<String>,
     pub slug: String,
