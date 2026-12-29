@@ -2,11 +2,12 @@ use iced::widget::{Space, button, column, container, pick_list, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::anim::Anim;
-use crate::app::{CATEGORIES, SORTS, SOURCES, TAGS, Tessera};
+use crate::app::{CATEGORIES, SORTS, SOURCES, Tessera, tags};
 use crate::backend::modrinth::Hit;
 use crate::message::{Message, Section};
-use crate::model::{Build, InstalledMod, Loader};
+use crate::model::{Build, InstalledMod, Kind, Loader};
 use crate::theme::*;
+use crate::ui::pages::build::PAD;
 use crate::ui::widgets::{
     downloads, empty, hover, icon, labelled, logo, mix, scroll, search, size, switch,
 };
@@ -24,19 +25,8 @@ const RIGHT_GAP: iced::Padding = iced::Padding {
 };
 
 pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
-    if build.loader == Loader::Vanilla {
-        return empty(
-            "Vanilla работает без модов",
-            "Выберите Fabric или NeoForge в настройках сборки, чтобы ставить моды.",
-            Some(
-                button(text("Настройки сборки").size(12.0).font(SEMIBOLD))
-                    .padding([8.0, 14.0])
-                    .style(style::primary)
-                    .on_press(Message::EditBuild(build.id))
-                    .into(),
-            ),
-        );
-    }
+    let kind = app.kind;
+    let installed_count = build.mods.iter().filter(|m| m.kind == kind).count();
 
     let section = |value: Section, label: &'a str, count: Option<usize>| {
         let active = app.section == value;
@@ -57,7 +47,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let categories: Vec<&'static str> = CATEGORIES.iter().map(|c| c.0).collect();
     let sorts: Vec<&'static str> = SORTS.iter().map(|s| s.0).collect();
     let mut toolbar = row![
-        section(Section::Installed, "Установленные", Some(build.mods.len())),
+        section(Section::Installed, "Установленные", Some(installed_count)),
         section(Section::Catalog, "Каталог", None),
         Space::new().width(Fill),
         search,
@@ -65,24 +55,96 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     ]
     .spacing(6.0)
     .align_y(Center);
-    if app.section == Section::Installed {
+    if app.section == Section::Installed && kind == Kind::Mod {
         toolbar = toolbar.push(dropdown(categories, app.category, Message::Category));
     }
     let toolbar = toolbar.push(dropdown(sorts, app.sort, Message::Sort));
 
+    let blocked = build.loader == Loader::Vanilla && kind.needs_loader();
     let body = match app.section {
+        _ if blocked => empty(
+            "Нужен Fabric или NeoForge",
+            "Моды и шейдеры не работают на Vanilla.",
+            Some(
+                button(text("Настройки сборки").size(12.0).font(SEMIBOLD))
+                    .padding([8.0, 14.0])
+                    .style(style::primary)
+                    .on_press(Message::EditBuild(build.id))
+                    .into(),
+            ),
+        ),
         Section::Installed => scroll(container(installed(app, build)).padding(RIGHT_GAP))
             .id(crate::ui::PAGE_SCROLL)
             .height(Fill)
             .into(),
         Section::Catalog if app.source == "CurseForge" => empty(
             "CurseForge пока не подключён",
-            "Для него нужен отдельный API-ключ. Моды берутся с Modrinth.",
+            "Для него нужен отдельный API-ключ. Контент берётся с Modrinth.",
             None,
         ),
-        Section::Catalog => catalog(app, build),
+        Section::Catalog => catalog(app, Some(build)),
     };
-    column![toolbar, body].spacing(12.0).height(Fill).into()
+
+    let mut kinds = row![].spacing(6.0);
+    for value in Kind::CONTENT {
+        kinds = kinds.push(
+            button(text(value.label()).size(11.5).font(MEDIUM))
+                .padding([5.0, 11.0])
+                .style(style::chip(value == kind))
+                .on_press(Message::ContentKind(value)),
+        );
+    }
+    column![kinds, toolbar, body]
+        .spacing(10.0)
+        .height(Fill)
+        .into()
+}
+
+pub fn packs(app: &Tessera) -> Element<'_, Message> {
+    let sorts: Vec<&'static str> = SORTS.iter().map(|s| s.0).collect();
+    let header = row![
+        text("Готовые сборки").size(18.0).font(BOLD),
+        Space::new().width(Fill),
+        search("Найти сборку...", &app.search, 220.0, Message::Search),
+        dropdown(sorts, app.sort, Message::Sort),
+        button(labelled(icons::FOLDER, "Импорт .mrpack", TEXT))
+            .padding([8.0, 12.0])
+            .style(style::filled(CARD, TEXT))
+            .on_press(Message::OpenImport),
+    ]
+    .spacing(10.0)
+    .align_y(Center);
+
+    let mut page = column![header].spacing(12.0);
+    if let Some(progress) = &app.import {
+        page = page.push(import_banner(progress));
+    }
+    container(page.push(catalog(app, None)))
+        .padding(iced::Padding {
+            top: 15.0,
+            right: PAD,
+            bottom: 14.0,
+            left: PAD,
+        })
+        .height(Fill)
+        .into()
+}
+
+pub fn import_banner(progress: &str) -> Element<'_, Message> {
+    container(
+        row![
+            icon(icons::REFRESH_CW, 12.0, TEXT_SECONDARY),
+            text(format!("Импорт сборки. {progress}"))
+                .size(11.5)
+                .color(TEXT_SECONDARY),
+        ]
+        .spacing(8.0)
+        .align_y(Center),
+    )
+    .width(Fill)
+    .padding([9.0, 12.0])
+    .style(style::boxed(CARD, Color::TRANSPARENT, 8.0))
+    .into()
 }
 
 fn dropdown<'a>(
@@ -127,12 +189,13 @@ fn installed<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let query = app.search.trim().to_lowercase();
     let category = CATEGORIES
         .iter()
-        .find(|c| c.0 == app.category)
+        .find(|c| c.0 == app.category && app.kind == Kind::Mod)
         .and_then(|c| c.1);
 
     let mut shown: Vec<&InstalledMod> = build
         .mods
         .iter()
+        .filter(|m| m.kind == app.kind)
         .filter(|m| category.is_none_or(|c| m.categories.iter().any(|v| v == c)))
         .filter(|m| {
             query.is_empty()
@@ -148,8 +211,9 @@ fn installed<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     }
 
     if shown.is_empty() {
-        let (title, hint) = if build.mods.is_empty() {
-            ("Модов пока нет", "Откройте каталог и установите первый.")
+        let total = build.mods.iter().filter(|m| m.kind == app.kind).count();
+        let (title, hint) = if total == 0 {
+            ("Здесь пока пусто", "Откройте каталог и установите первое.")
         } else {
             ("Ничего не найдено", "Измените поиск или категорию.")
         };
@@ -163,14 +227,7 @@ fn installed<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     )
 }
 
-fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
-    if build.loader == Loader::Vanilla {
-        return empty(
-            "Vanilla не поддерживает моды",
-            "Выберите Fabric или NeoForge в настройках сборки.",
-            None,
-        );
-    }
+fn catalog<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element<'a, Message> {
     let list = scroll(container(results(app, build)).padding(RIGHT_GAP))
         .id(crate::ui::PAGE_SCROLL)
         .width(Fill)
@@ -178,7 +235,7 @@ fn catalog<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     row![list, filters(app)].spacing(12.0).into()
 }
 
-fn results<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
+fn results<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element<'a, Message> {
     if let Some(error) = &app.catalog.error {
         return empty(
             "Каталог не загрузился",
@@ -195,16 +252,19 @@ fn results<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     if app.catalog.loading {
         return empty("Загрузка каталога…", "Спрашиваем Modrinth.", None);
     }
-    let mut content = column![
-        text(format!(
-            "Только моды для {} {}",
-            build.loader.label(),
-            build.mc
-        ))
-        .size(10.5)
-        .color(TEXT_MUTED),
-    ]
-    .spacing(8.0);
+    let note = match build {
+        None => "Откроются как новая сборка".to_string(),
+        Some(build) => match app.kind {
+            Kind::Mod => format!("Только моды для {} {}", build.loader.label(), build.mc),
+            Kind::Shader => format!("Шейдеры для {} · нужен Iris, он установится сам", build.mc),
+            Kind::DataPack => format!(
+                "Датапаки для {} · копируются в миры при запуске игры",
+                build.mc
+            ),
+            _ => format!("Только для Minecraft {}", build.mc),
+        },
+    };
+    let mut content = column![text(note).size(10.5).color(TEXT_MUTED)].spacing(8.0);
     if app.catalog.hits.is_empty() {
         content = content.push(empty(
             "Ничего не найдено",
@@ -299,23 +359,26 @@ fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
     let title = |label: &'static str| text(label).size(12.0).font(BOLD);
     let side = |label, selected, message| framed(chip(label, selected, message), LINE_STRONG);
 
-    let mut tags = row![].spacing(6.0);
-    for (slug, label) in TAGS {
-        tags = tags.push(tag(app, slug, label));
+    let mut tags_row = row![].spacing(6.0);
+    let kind = app.catalog_kind();
+    for &(slug, label) in tags(kind) {
+        tags_row = tags_row.push(tag(app, slug, label));
     }
 
-    let mut content = column![
-        title("Окружение"),
-        row![
-            side("Клиент", app.filters.client, Message::ToggleClient),
-            side("Сервер", app.filters.server, Message::ToggleServer),
-        ]
-        .spacing(6.0),
-        Space::new().height(4.0),
-        title("Категории"),
-        tags.wrap().vertical_spacing(6.0),
-    ]
-    .spacing(8.0);
+    let mut content = column![].spacing(8.0);
+    if matches!(kind, Kind::Mod | Kind::Modpack) {
+        content = content.push(title("Окружение")).push(
+            row![
+                side("Клиент", app.filters.client, Message::ToggleClient),
+                side("Сервер", app.filters.server, Message::ToggleServer),
+            ]
+            .spacing(6.0),
+        );
+        content = content.push(Space::new().height(4.0));
+    }
+    content = content
+        .push(title("Категории"))
+        .push(tags_row.wrap().vertical_spacing(6.0));
     if !app.filters.is_empty() {
         content = content.push(
             button(text("Сбросить фильтры").size(10.5).color(TEXT_SECONDARY))
@@ -429,10 +492,19 @@ fn installed_card<'a>(
     }
 
     let mut actions: Vec<Element<'a, Message>> = Vec::new();
-    let busy = app.installing.contains(&(build.id, item.slug.clone()));
+    let key = (build.id, item.kind, item.slug.clone());
+    let busy = app.installing.contains(&key);
     if busy {
         actions.push(text("Загрузка…").size(11.0).color(TEXT_SECONDARY).into());
-    } else if let Some(version) = app.updates.get(&(build.id, item.slug.clone())) {
+    } else if item.file.is_none() && !crate::backend::files::is_local(&item.slug) {
+        actions.push(
+            button(text("Скачать").size(10.0).font(SEMIBOLD))
+                .padding([4.0, 8.0])
+                .style(style::filled(BADGE, TEXT))
+                .on_press(Message::Install(item.kind, item.slug.clone()))
+                .into(),
+        );
+    } else if let Some(version) = app.updates.get(&key) {
         actions.push(
             button(
                 text(format!("Обновить до {version}"))
@@ -441,7 +513,7 @@ fn installed_card<'a>(
             )
             .padding([4.0, 8.0])
             .style(style::filled(BADGE, TEXT))
-            .on_press(Message::Install(item.slug.clone()))
+            .on_press(Message::Install(item.kind, item.slug.clone()))
             .into(),
         );
     }
@@ -450,8 +522,16 @@ fn installed_card<'a>(
     let position = app
         .anims
         .value_or(&Anim::Switch(build.id, item.slug.clone()), rest);
-    actions.push(switch(position, 36.0, 20.0, Message::ToggleMod(slug)));
-    actions.push(delete_button(Message::DeleteMod(item.slug.clone())));
+    actions.push(switch(
+        position,
+        36.0,
+        20.0,
+        Message::ToggleMod(item.kind, slug),
+    ));
+    actions.push(delete_button(Message::DeleteMod(
+        item.kind,
+        item.slug.clone(),
+    )));
 
     let key = Anim::Card(item.slug.clone());
     card(
@@ -483,8 +563,19 @@ fn installed_card<'a>(
     )
 }
 
-fn catalog_card<'a>(app: &'a Tessera, build: &'a Build, hit: &'a Hit) -> Element<'a, Message> {
-    let action: Element<'a, Message> = if app.installing.contains(&(build.id, hit.slug.clone())) {
+fn catalog_card<'a>(
+    app: &'a Tessera,
+    build: Option<&'a Build>,
+    hit: &'a Hit,
+) -> Element<'a, Message> {
+    let kind = app.catalog_kind();
+    let busy = build.is_some_and(|b| app.installing.contains(&(b.id, kind, hit.slug.clone())));
+    let present = build.is_some_and(|b| {
+        b.mods
+            .iter()
+            .any(|m| m.kind == kind && m.slug == hit.slug && m.file.is_some())
+    });
+    let action: Element<'a, Message> = if busy {
         row![
             icon(icons::REFRESH_CW, 11.0, TEXT_SECONDARY),
             text("Установка…").size(11.0).color(TEXT_SECONDARY),
@@ -492,13 +583,20 @@ fn catalog_card<'a>(app: &'a Tessera, build: &'a Build, hit: &'a Hit) -> Element
         .spacing(5.0)
         .align_y(Center)
         .into()
-    } else if build.mods.iter().any(|m| m.slug == hit.slug) {
+    } else if present {
         text("Установлен").size(11.0).color(TEXT_MUTED).into()
     } else {
+        let message = match build {
+            Some(_) => Some(Message::Install(kind, hit.slug.clone())),
+            None => app
+                .import
+                .is_none()
+                .then(|| Message::InstallPack(hit.slug.clone())),
+        };
         button(labelled(icons::DOWNLOAD, "Установить", TEXT))
             .padding([4.0, 10.0])
             .style(style::filled(BADGE, TEXT))
-            .on_press(Message::Install(hit.slug.clone()))
+            .on_press_maybe(message)
             .into()
     };
 
