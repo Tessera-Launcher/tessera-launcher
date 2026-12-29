@@ -17,16 +17,29 @@ use crate::ui::{icons, style};
 const COLUMNS: usize = 3;
 const SOLID: Color = Color::from_rgb8(0x8d, 0x90, 0x8d);
 
+fn plural<'a>(count: usize, one: &'a str, few: &'a str, many: &'a str) -> &'a str {
+    match (count % 10, count % 100) {
+        (_, 11..=14) => many,
+        (1, _) => one,
+        (2..=4, _) => few,
+        _ => many,
+    }
+}
+
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let builds = &app.library.builds;
     let open = builds.iter().filter(|b| b.tab).count();
 
     let header = row![
         text("Все сборки").size(18.0).font(BOLD),
-        text(format!("{} профилей · {open} во вкладках", builds.len()))
-            .size(10.5)
-            .font(MONO)
-            .color(TEXT_MUTED),
+        text(format!(
+            "{} {} · {open} во вкладках",
+            builds.len(),
+            plural(builds.len(), "профиль", "профиля", "профилей")
+        ))
+        .size(10.5)
+        .font(MONO)
+        .color(TEXT_MUTED),
         Space::new().width(Fill),
         button(labelled(icons::FOLDER, "Группа", TEXT))
             .padding([8.0, 12.0])
@@ -228,4 +241,20 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         right: 0.0,
     });
     hover(key, lifted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_russian_plural_form() {
+        let form = |n| plural(n, "профиль", "профиля", "профилей");
+        assert_eq!(form(1), "профиль");
+        assert_eq!(form(3), "профиля");
+        assert_eq!(form(5), "профилей");
+        assert_eq!(form(11), "профилей");
+        assert_eq!(form(21), "профиль");
+        assert_eq!(form(112), "профилей");
+    }
 }
