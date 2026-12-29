@@ -8,7 +8,9 @@ use crate::message::Message;
 use crate::model::Build;
 use crate::tabs;
 use crate::theme::*;
-use crate::ui::widgets::{badge, head, hover, icon, icon_button, mix, picture, vline};
+use crate::ui::widgets::{
+    avatar_handle, badge, head, hover, icon, icon_button, mix, picture, picture_tile, vline,
+};
 use crate::ui::{icons, style};
 
 const HEIGHT: f32 = 39.0;
@@ -173,7 +175,10 @@ fn tab<'a>(app: &'a Tessera, build: &'a Build, active: bool, limit: usize) -> El
 
     let label = container(
         row![
-            icon(glyph, 12.0, color),
+            match &build.avatar {
+                Some(name) => picture_tile(avatar_handle(build.id, name), 16.0),
+                None => icon(glyph, 12.0, color).into(),
+            },
             text(name)
                 .size(11.5)
                 .font(MEDIUM)
