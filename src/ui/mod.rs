@@ -27,6 +27,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let page = match (app.page, app.active()) {
         (Page::Build, Some(build)) => pages::build::view(app, build),
         (Page::Settings, _) => pages::settings::view(app),
+        (Page::Packs, _) => pages::content::packs(app),
         _ => pages::library::view(app),
     };
 
