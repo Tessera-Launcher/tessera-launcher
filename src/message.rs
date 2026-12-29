@@ -142,6 +142,7 @@ pub enum Message {
     Play(u64),
     Join(String),
     Stop,
+    ShowLogs(u64),
     Stopped(Result<(), String>),
     Game(u64, GameEvent),
 
