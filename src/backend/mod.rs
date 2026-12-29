@@ -1,4 +1,5 @@
 pub mod account;
+pub mod avatar;
 pub mod dialog;
 pub mod files;
 pub mod game;
