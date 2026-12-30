@@ -9,10 +9,18 @@ use crate::model::Build;
 use crate::theme::*;
 use crate::ui::pages::{content, overview};
 use crate::ui::widgets::scroll;
-use crate::ui::widgets::{badge, hover, icon_button, labelled, line, mix, pack_tile};
+use crate::ui::widgets::{badge, hover, icon, labelled, line, mix, pack_tile};
 use crate::ui::{icons, style};
 
 pub const PAD: f32 = 22.0;
+
+const TOP: f32 = 12.0;
+const TILE: f32 = 60.0;
+const ACTIONS: f32 = 116.0;
+const PLAY_HEIGHT: f32 = 34.0;
+const MORE_HEIGHT: f32 = 26.0;
+const GAP: f32 = 4.0;
+pub const MENU_TOP: f32 = TOP + PLAY_HEIGHT + GAP + MORE_HEIGHT + GAP;
 
 pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let play: Element<'a, Message> = match &app.run {
@@ -22,45 +30,61 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             } else {
                 labelled(icons::X, tr!("Отменить", "Cancel"), PRIMARY_INK)
             };
-            button(container(label).center_x(Fill))
-                .width(108.0)
-                .padding([9.0, 0.0])
+            button(container(label).center(Fill))
+                .width(Fill)
+                .height(PLAY_HEIGHT)
+                .padding(0)
                 .style(style::primary)
                 .on_press_maybe((!run.stopping || run.pid.is_some()).then_some(Message::Stop))
                 .into()
         }
         _ => button(
-            container(labelled(icons::PLAY, tr!("Играть", "Play"), PRIMARY_INK)).center_x(Fill),
+            container(labelled(icons::PLAY, tr!("Играть", "Play"), PRIMARY_INK)).center(Fill),
         )
-        .width(92.0)
-        .padding([9.0, 0.0])
+        .width(Fill)
+        .height(PLAY_HEIGHT)
+        .padding(0)
         .style(style::primary)
         .on_press(Message::Play(build.id))
         .into(),
     };
 
-    let header = row![
-        row![
-            pack_tile(build),
-            text(&build.name).size(18.0).font(BOLD),
-            container(
-                text(build.version_line())
-                    .size(10.5)
-                    .font(MONO)
-                    .color(TEXT_SECONDARY),
-            )
-            .padding([3.0, 8.0])
-            .style(style::boxed(CARD, Color::TRANSPARENT, 5.0)),
-        ]
-        .spacing(11.0)
-        .align_y(Center),
-        Space::new().width(Fill),
-        play,
-        icon_button(icons::FOLDER, 30.0, Message::OpenFolder(build.id)),
-        icon_button(icons::SETTINGS, 30.0, Message::EditBuild(build.id)),
-        icon_button(icons::HISTORY, 30.0, Message::BuildTab(Tab::Logs)),
+    let more = button(
+        container(
+            row![
+                icon(icons::MORE, 13.0, TEXT_SECONDARY),
+                text(tr!("Ещё", "More")).size(11.5).font(MEDIUM),
+                icon(icons::CHEVRON_DOWN, 11.0, TEXT_MUTED),
+            ]
+            .spacing(6.0)
+            .align_y(Center),
+        )
+        .center(Fill),
+    )
+    .width(Fill)
+    .height(MORE_HEIGHT)
+    .padding(0)
+    .style(style::filled(CARD, TEXT_SECONDARY))
+    .on_press(Message::ToggleBuildMenu);
+
+    let identity = column![
+        text(&build.name)
+            .size(22.0)
+            .font(BOLD)
+            .wrapping(text::Wrapping::None),
+        text(build.version_line())
+            .size(11.0)
+            .font(MONO)
+            .color(TEXT_SECONDARY),
     ]
-    .spacing(6.0)
+    .spacing(5.0);
+
+    let header = row![
+        pack_tile(build, TILE),
+        container(identity).width(Fill).clip(true),
+        column![play, more].spacing(GAP).width(ACTIONS),
+    ]
+    .spacing(14.0)
     .align_y(Center);
 
     let tabs = row![
@@ -123,13 +147,51 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
 
     column![
         container(top).padding(iced::Padding {
-            top: 12.0,
+            top: TOP,
             right: PAD,
             bottom: 0.0,
             left: PAD,
         }),
         body,
     ]
+    .into()
+}
+
+pub fn menu<'a>(build: &Build) -> Element<'a, Message> {
+    let item = |glyph, label: &'static str, action: Message| {
+        button(
+            row![
+                icon(glyph, 13.0, TEXT_SECONDARY),
+                text(label).size(11.5).font(MEDIUM),
+            ]
+            .spacing(9.0)
+            .align_y(Center),
+        )
+        .width(Fill)
+        .padding([7.0, 10.0])
+        .style(style::ghost(TEXT))
+        .on_press(Message::BuildMenu(Box::new(action)))
+    };
+    container(column![
+        item(
+            icons::FOLDER,
+            tr!("Папка сборки", "Open folder"),
+            Message::OpenFolder(build.id)
+        ),
+        item(
+            icons::SETTINGS,
+            tr!("Настройки", "Settings"),
+            Message::EditBuild(build.id)
+        ),
+        item(
+            icons::HISTORY,
+            tr!("Последний лог", "Latest log"),
+            Message::BuildTab(Tab::Logs)
+        ),
+    ])
+    .width(172.0)
+    .padding(4.0)
+    .style(style::floating(CARD, LINE_STRONG, 9.0))
     .into()
 }
 
