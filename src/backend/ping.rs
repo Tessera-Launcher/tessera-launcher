@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -24,6 +26,22 @@ impl Status {
 #[derive(Deserialize)]
 struct Response {
     players: Option<Players>,
+    favicon: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Reply {
+    pub status: Status,
+    pub favicon: Option<Vec<u8>>,
+}
+
+fn favicon(data: &str) -> Option<Vec<u8>> {
+    let encoded: String = data
+        .strip_prefix("data:image/png;base64,")?
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    STANDARD.decode(encoded).ok()
 }
 
 #[derive(Deserialize)]
@@ -45,17 +63,27 @@ pub fn split_address(address: &str) -> (&str, u16) {
     }
 }
 
-pub async fn status(address: String, timeout: Duration) -> Option<Status> {
+pub async fn status(address: String, timeout: Duration) -> Option<Reply> {
     let (host, port) = split_address(&address);
     let started = Instant::now();
     let connect = TcpStream::connect((host, port));
     let mut stream = tokio::time::timeout(timeout, connect).await.ok()?.ok()?;
     let ms = u32::try_from(started.elapsed().as_millis()).ok()?;
-    let players = tokio::time::timeout(timeout, ask(&mut stream, host, port))
+    let response = tokio::time::timeout(timeout, ask(&mut stream, host, port))
         .await
         .ok()
         .flatten();
-    Some(Status { ms, players })
+    let (players, icon) = match response {
+        Some(response) => (
+            response.players.map(|p| (p.online, p.max)),
+            response.favicon.as_deref().and_then(favicon),
+        ),
+        None => (None, None),
+    };
+    Some(Reply {
+        status: Status { ms, players },
+        favicon: icon,
+    })
 }
 
 fn varint(buffer: &mut Vec<u8>, mut value: u32) {
@@ -95,7 +123,7 @@ fn take_varint(data: &mut &[u8]) -> Option<usize> {
     None
 }
 
-async fn ask(stream: &mut TcpStream, host: &str, port: u16) -> Option<(u32, u32)> {
+async fn ask(stream: &mut TcpStream, host: &str, port: u16) -> Option<Response> {
     let mut handshake = vec![0];
     varint(&mut handshake, u32::MAX);
     varint(&mut handshake, u32::try_from(host.len()).ok()?);
@@ -118,8 +146,7 @@ async fn ask(stream: &mut TcpStream, host: &str, port: u16) -> Option<(u32, u32)
     let mut data = body.as_slice();
     take_varint(&mut data)?;
     let size = take_varint(&mut data)?;
-    let response: Response = serde_json::from_slice(data.get(..size)?).ok()?;
-    response.players.map(|p| (p.online, p.max))
+    serde_json::from_slice(data.get(..size)?).ok()
 }
 
 #[cfg(test)]
@@ -145,7 +172,7 @@ mod tests {
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut request = [0; 64];
             let _ = socket.read(&mut request).await;
-            let json = br#"{"players":{"online":12,"max":100},"description":"hi"}"#;
+            let json = br#"{"players":{"online":12,"max":100},"favicon":"data:image/png;base64,aGVs\nbG8="}"#;
             let mut body = vec![0];
             varint(&mut body, json.len() as u32);
             body.extend_from_slice(json);
@@ -154,9 +181,10 @@ mod tests {
             packet.extend(body);
             socket.write_all(&packet).await.unwrap();
         });
-        let status = status(format!("127.0.0.1:{port}"), Duration::from_secs(3))
+        let reply = status(format!("127.0.0.1:{port}"), Duration::from_secs(3))
             .await
             .unwrap();
-        assert_eq!(status.players, Some((12, 100)));
+        assert_eq!(reply.status.players, Some((12, 100)));
+        assert_eq!(reply.favicon.as_deref(), Some(&b"hello"[..]));
     }
 }
