@@ -13,6 +13,7 @@ pub mod mrpack;
 pub mod net;
 pub mod ping;
 pub mod relocate;
+pub mod srv;
 pub mod storage;
 pub mod system;
 pub mod versions;
