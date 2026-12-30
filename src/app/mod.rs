@@ -1,6 +1,7 @@
 mod builds;
 mod catalog;
 mod content;
+mod dropping;
 mod exporting;
 mod folders;
 mod handler;
@@ -37,7 +38,7 @@ use crate::model::{Kind, Library};
 use crate::tabs::TabDrag;
 use crate::ui;
 
-pub use options::{CATEGORIES, Filters, INSTALLED_SORTS, SORTS, SOURCES, tags};
+pub use options::{CATEGORIES, Filters, INSTALLED_SORTS, SORTS, tags};
 pub use state::{Auth, Avatar, Catalog, Form, Modal, Run, Versions};
 pub use time::{clock, now, set_offset};
 
@@ -49,7 +50,6 @@ pub struct Tessera {
 
     pub section: Section,
     pub search: String,
-    pub source: &'static str,
     pub category: &'static str,
     pub sort: &'static str,
     pub installed_sort: &'static str,
@@ -88,6 +88,7 @@ pub struct Tessera {
     auth_generation: u64,
     auth_target: Option<String>,
     pub moving: bool,
+    pub hovering_file: bool,
     after_login: Option<(u64, Option<String>)>,
 
     pub run: Option<Run>,
@@ -118,7 +119,6 @@ impl Tessera {
             tab: Tab::Overview,
             section: Section::Installed,
             search: String::new(),
-            source: SOURCES[0],
             category: CATEGORIES[0].0,
             sort: SORTS[0].0,
             installed_sort: INSTALLED_SORTS[0],
@@ -153,6 +153,7 @@ impl Tessera {
             auth_generation: 0,
             auth_target: active_account.clone(),
             moving: false,
+            hovering_file: false,
             after_login: None,
             run: None,
             logs: HashMap::new(),
@@ -202,6 +203,8 @@ impl Tessera {
                 Some(Message::WindowChanged(id))
             }
             window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
+            window::Event::FileHovered(_) => Some(Message::FileHover(true)),
+            window::Event::FilesHoveredLeft => Some(Message::FileHover(false)),
             window::Event::Unfocused => Some(Message::DropTab),
             _ => None,
         });
