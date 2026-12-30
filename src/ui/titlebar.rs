@@ -13,7 +13,7 @@ use crate::ui::widgets::{
 };
 use crate::ui::{icons, style};
 
-const HEIGHT: f32 = 39.0;
+pub const HEIGHT: f32 = 39.0;
 
 const AVATAR: f32 = 22.0;
 
