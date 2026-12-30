@@ -1,4 +1,3 @@
-#[allow(dead_code)]
 mod icons;
 mod modals;
 mod pages;
