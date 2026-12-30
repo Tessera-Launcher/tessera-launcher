@@ -86,7 +86,6 @@ pub enum Message {
 
     Section(Section),
     Search(String),
-    Source(&'static str),
     Category(&'static str),
     IncludeCategory(&'static str),
     ExcludeCategory(&'static str),
@@ -112,6 +111,8 @@ pub enum Message {
     PackPicked(Result<Option<PathBuf>, String>),
     ImportFile,
     FileDropped(PathBuf),
+    FileHover(bool),
+    ModAdded(u64, String, Result<String, String>),
     InstallPack(String),
     Import(ImportEvent),
 
