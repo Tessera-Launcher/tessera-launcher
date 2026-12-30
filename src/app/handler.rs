@@ -104,8 +104,11 @@ impl Tessera {
                 let handle = picture.map(|p| image::Handle::from_rgba(p.width, p.height, p.rgba));
                 self.icons.insert(url, handle);
             }
-            Message::Pinged(address, online) => {
-                self.online.insert(address, online);
+            Message::Pinged(address, status, picture) => self.on_pinged(address, status, picture),
+            Message::ToggleBuildMenu => self.build_menu = !self.build_menu,
+            Message::BuildMenu(action) => {
+                self.build_menu = false;
+                return self.handle(*action);
             }
             Message::ToggleNotifications => self.toggle_notifications(),
             Message::Section(section) => {
