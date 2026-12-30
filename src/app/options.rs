@@ -2,8 +2,6 @@ use std::collections::BTreeSet;
 
 use crate::model::Kind;
 
-pub const SOURCES: [&str; 2] = ["Modrinth", "CurseForge"];
-
 pub const CATEGORIES: [(&str, Option<&str>); 7] = [
     ("Все категории", None),
     ("Оптимизация", Some("optimization")),
