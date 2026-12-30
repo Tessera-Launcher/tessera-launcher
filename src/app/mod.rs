@@ -70,6 +70,8 @@ pub struct Tessera {
 
     pub servers_open: bool,
     pub online: HashMap<String, Option<Status>>,
+    pub server_icons: HashMap<String, image::Handle>,
+    pub build_menu: bool,
     pub versions: Versions,
     pub java: java::Installed,
     pub icons: HashMap<String, Option<image::Handle>>,
@@ -137,6 +139,8 @@ impl Tessera {
             library_search: String::new(),
             servers_open: false,
             online: HashMap::new(),
+            server_icons: HashMap::new(),
+            build_menu: false,
             versions: Versions::default(),
             java: java::Installed::default(),
             icons: HashMap::new(),
