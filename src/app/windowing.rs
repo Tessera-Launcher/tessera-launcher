@@ -37,8 +37,8 @@ impl Tessera {
     }
 
     pub(super) fn close_overlay(&mut self) {
-        if self.build_menu {
-            self.build_menu = false;
+        if self.menu.is_some() {
+            self.menu = None;
         } else if self.modal.is_some() {
             if matches!(self.modal, Some(Modal::Login)) {
                 self.after_login = None;
