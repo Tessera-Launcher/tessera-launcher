@@ -152,11 +152,38 @@ pub fn emblem_tile<'a>(loader: Loader, size: f32) -> Element<'a, Message> {
     )
 }
 
-pub fn pack_tile<'a>(build: &Build) -> Element<'a, Message> {
+pub fn pack_tile<'a>(build: &Build, size: f32) -> Element<'a, Message> {
     match &build.avatar {
-        Some(name) => picture_tile(avatar_handle(build.id, name), 36.0),
-        None => emblem_tile(build.loader, 36.0),
+        Some(name) => picture_tile(avatar_handle(build.id, name), size),
+        None => emblem_tile(build.loader, size),
     }
+}
+
+pub fn server_tile<'a>(
+    app: &'a Tessera,
+    address: &str,
+    size: f32,
+    opacity: f32,
+) -> Element<'a, Message> {
+    if let Some(handle) = app.server_icons.get(address) {
+        return image(handle.clone())
+            .width(size)
+            .height(size)
+            .border_radius(size / 5.0)
+            .opacity(opacity)
+            .into();
+    }
+    let letter = address.chars().next().unwrap_or('?').to_ascii_uppercase();
+    container(
+        text(letter.to_string())
+            .size(size * 0.46)
+            .font(BOLD)
+            .color(TEXT_SECONDARY),
+    )
+    .center_x(size)
+    .center_y(size)
+    .style(style::boxed(BADGE, Color::TRANSPARENT, size / 5.0))
+    .into()
 }
 
 pub fn build_tile<'a>(build: &Build) -> Element<'a, Message> {
