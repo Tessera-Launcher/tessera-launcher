@@ -7,7 +7,7 @@ use crate::message::{Message, Tab};
 use crate::model::{Build, InstalledMod, Kind, Server};
 use crate::theme::*;
 use crate::ui::widgets::scroll;
-use crate::ui::widgets::{labelled, line, logo, switch};
+use crate::ui::widgets::{labelled, line, logo, server_tile, switch};
 use crate::ui::{icons, style};
 
 pub fn title<'a>(label: &'a str, kicker: &'a str) -> Element<'a, Message> {
@@ -116,7 +116,9 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         for item in build.mods.iter().filter(|m| m.kind == Kind::Mod) {
             list = list.push(module_row(app, build, item));
         }
-        scroll(list).height(Fill).into()
+        scroll(container(list).padding(iced::padding::right(14.0)))
+            .height(Fill)
+            .into()
     };
 
     panel(head.into(), body).height(Fill).into()
@@ -214,18 +216,9 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
                 Some(None) => note.push_str(tr!(" · не отвечает", " · not responding")),
                 None => {}
             }
-            let letter = server
-                .address
-                .chars()
-                .next()
-                .unwrap_or('?')
-                .to_ascii_uppercase();
             container(
                 row![
-                    container(text(letter.to_string()).size(10.0).font(BOLD))
-                        .center_x(22.0)
-                        .center_y(22.0)
-                        .style(style::boxed(BADGE, Color::TRANSPARENT, 5.0)),
+                    server_tile(app, &server.address, 30.0, 1.0),
                     column![
                         text(&server.address).size(11.5).font(MEDIUM),
                         text(note).size(10.0).font(MONO).color(TEXT_MUTED),
