@@ -58,6 +58,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     stack![
         base,
         notifications(app),
+        build_menu(app),
         modal(app, radius),
         toast(app),
         if app.hovering_file {
@@ -117,6 +118,26 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
             right: 0.0,
         });
     opaque(mouse_area(placed).on_press(Message::ToggleNotifications))
+}
+
+fn build_menu(app: &Tessera) -> Element<'_, Message> {
+    let Some(build) = app
+        .active()
+        .filter(|_| app.build_menu && app.page == Page::Build)
+    else {
+        return nothing();
+    };
+    let placed = container(opaque(pages::build::menu(build)))
+        .width(Fill)
+        .height(Fill)
+        .align_x(Right)
+        .padding(Padding {
+            top: titlebar::HEIGHT + 1.0 + pages::build::MENU_TOP,
+            right: pages::build::PAD,
+            bottom: 0.0,
+            left: 0.0,
+        });
+    opaque(mouse_area(placed).on_press(Message::ToggleBuildMenu))
 }
 
 pub const PAGE_SCROLL: &str = "page";
