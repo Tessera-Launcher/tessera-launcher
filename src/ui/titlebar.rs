@@ -4,7 +4,7 @@ use iced::{Center, Color, Element, Fill, Vector};
 
 use crate::anim::Anim;
 use crate::app::Tessera;
-use crate::message::Message;
+use crate::message::{Menu, Message};
 use crate::model::Build;
 use crate::tabs;
 use crate::theme::*;
@@ -16,6 +16,11 @@ use crate::ui::{icons, style};
 pub const HEIGHT: f32 = 39.0;
 
 const AVATAR: f32 = 22.0;
+
+const WINDOW_BUTTON: f32 = 38.0;
+const GAP: f32 = 10.0;
+const EDGE: f32 = 4.0;
+pub const ACCOUNT_RIGHT: f32 = 3.0 * WINDOW_BUTTON + EDGE + 2.0 * GAP;
 
 fn avatar(app: &Tessera) -> Element<'_, Message> {
     let Some(handle) = app.avatar() else {
@@ -77,6 +82,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         Some(profile) => (&profile.username, "Microsoft"),
         None => (tr!("Войти", "Sign in"), "Microsoft"),
     };
+    let open = app.menu == Some(Menu::Account);
     let account = button(
         row![
             avatar(app),
@@ -84,14 +90,30 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
                 text(name).size(11.5).font(SEMIBOLD),
                 text(caption).size(9.5).color(TEXT_MUTED),
             ],
-            icon(icons::CHEVRON_DOWN, 12.0, TEXT_MUTED),
+            icon(icons::CHEVRON_DOWN, 12.0, TEXT_MUTED).rotation(iced::Radians(if open {
+                std::f32::consts::PI
+            } else {
+                0.0
+            })),
         ]
         .spacing(8.0)
         .align_y(Center),
     )
     .padding([3.0, 8.0])
-    .style(style::ghost(TEXT))
-    .on_press(Message::Account);
+    .style(move |theme, status| {
+        if open {
+            style::chip(true)(theme, status)
+        } else {
+            style::ghost(TEXT)(theme, status)
+        }
+    })
+    .on_press(
+        if app.account.is_none() && app.library.accounts.is_empty() {
+            Message::Account
+        } else {
+            Message::ToggleMenu(Menu::Account)
+        },
+    );
 
     let controls = row![
         window_button(app, 0, icons::MINUS, Message::Minimize),
@@ -106,10 +128,10 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             servers,
             vline(16.0),
             account,
-            Space::new().width(4.0),
+            Space::new().width(EDGE),
             controls,
         ]
-        .spacing(10.0)
+        .spacing(GAP)
         .align_y(Center),
     )
     .width(Fill)
@@ -139,7 +161,7 @@ fn window_button<'a>(
             .center_x(Fill)
             .center_y(Fill),
     )
-    .width(38.0)
+    .width(WINDOW_BUTTON)
     .height(HEIGHT)
     .padding(0)
     .style(move |_, _| button::Style {
