@@ -13,16 +13,26 @@ pub async fn download_pack(slug: &str, target: &Path) -> Result<(), String> {
         &[("loaders", "[\"fabric\",\"neoforge\"]".to_string())],
     )
     .await?;
-    let version = newest(versions).ok_or("У сборки нет версии на Fabric или NeoForge")?;
+    let version = newest(versions).ok_or(tr!(
+        "У сборки нет версии на Fabric или NeoForge",
+        "The pack has no Fabric or NeoForge version"
+    ))?;
     let file = version
         .files
         .iter()
         .find(|f| f.primary)
         .or_else(|| version.files.first())
-        .ok_or("У версии сборки нет файлов")?;
+        .ok_or(tr!(
+            "У версии сборки нет файлов",
+            "The pack version has no files"
+        ))?;
     let bytes = net::bytes(client.get(&file.url)).await?;
     if !files::sha512(&bytes).eq_ignore_ascii_case(&file.hashes.sha512) {
-        return Err("Скачанная сборка повреждена: SHA-512 не совпал".into());
+        return Err(tr!(
+            "Скачанная сборка повреждена: SHA-512 не совпал",
+            "The downloaded pack is damaged: SHA-512 mismatch"
+        )
+        .into());
     }
     tokio::fs::write(target, bytes)
         .await
@@ -36,7 +46,11 @@ async fn download(
     extension: &str,
 ) -> Result<(), String> {
     if !files::safe_file_name(&file.filename, extension) {
-        return Err(format!("Подозрительное имя файла: {}", file.filename));
+        return Err(trf!(
+            "Подозрительное имя файла: {}",
+            "Suspicious file name: {}",
+            file.filename
+        ));
     }
     let target = dir.join(&file.filename);
     let matches = |bytes: &[u8]| files::sha512(bytes).eq_ignore_ascii_case(&file.hashes.sha512);
@@ -48,7 +62,11 @@ async fn download(
         .await
         .map_err(|e| format!("{}: {e}", file.filename))?;
     if !matches(&bytes) {
-        return Err(format!("{}: SHA-512 не совпал", file.filename));
+        return Err(trf!(
+            "{}: SHA-512 не совпал",
+            "{}: SHA-512 mismatch",
+            file.filename
+        ));
     }
 
     tokio::fs::create_dir_all(dir)
@@ -98,7 +116,13 @@ pub async fn install(
             .iter()
             .find(|f| f.primary)
             .or_else(|| version.files.first())
-            .ok_or_else(|| format!("{}: у версии нет файлов", project.title))?;
+            .ok_or_else(|| {
+                trf!(
+                    "{}: у версии нет файлов",
+                    "{}: the version has no files",
+                    project.title
+                )
+            })?;
         let dir = instance.join(kind.folder());
         download(&client, file, &dir, kind.extension()).await?;
 

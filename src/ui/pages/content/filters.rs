@@ -3,6 +3,7 @@ use iced::{Center, Color, Element};
 
 use super::catalog::RIGHT_GAP;
 use crate::app::{Tessera, tags};
+use crate::i18n::word;
 use crate::message::Message;
 use crate::model::Kind;
 use crate::theme::*;
@@ -12,7 +13,7 @@ use crate::ui::{icons, style};
 const FILTERS_WIDTH: f32 = 250.0;
 
 fn chip<'a>(label: &'static str, selected: bool, message: Message) -> button::Button<'a, Message> {
-    button(text(label).size(10.5).font(MEDIUM))
+    button(text(word(label)).size(10.5).font(MEDIUM))
         .padding([5.0, 8.0])
         .style(style::chip(selected))
         .on_press(message)
@@ -68,24 +69,36 @@ pub(super) fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
 
     let mut content = column![].spacing(8.0);
     if matches!(kind, Kind::Mod | Kind::Modpack) {
-        content = content.push(title("Окружение")).push(
+        content = content.push(title(tr!("Окружение", "Environment"))).push(
             row![
-                side("Клиент", app.filters.client, Message::ToggleClient),
-                side("Сервер", app.filters.server, Message::ToggleServer),
+                side(
+                    tr!("Клиент", "Client"),
+                    app.filters.client,
+                    Message::ToggleClient
+                ),
+                side(
+                    tr!("Сервер", "Server"),
+                    app.filters.server,
+                    Message::ToggleServer
+                ),
             ]
             .spacing(6.0),
         );
         content = content.push(Space::new().height(4.0));
     }
     content = content
-        .push(title("Категории"))
+        .push(title(tr!("Категории", "Categories")))
         .push(tags_row.wrap().vertical_spacing(6.0));
     if !app.filters.is_empty() {
         content = content.push(
-            button(text("Сбросить фильтры").size(10.5).color(TEXT_SECONDARY))
-                .padding([5.0, 8.0])
-                .style(style::chip(false))
-                .on_press(Message::ResetFilters),
+            button(
+                text(tr!("Сбросить фильтры", "Reset filters"))
+                    .size(10.5)
+                    .color(TEXT_SECONDARY),
+            )
+            .padding([5.0, 8.0])
+            .style(style::chip(false))
+            .on_press(Message::ResetFilters),
         );
     }
     container(scroll(container(content).padding(RIGHT_GAP)))

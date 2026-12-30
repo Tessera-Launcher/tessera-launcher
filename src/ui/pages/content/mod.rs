@@ -10,6 +10,7 @@ use iced::{Center, Element, Fill};
 use self::catalog::{RIGHT_GAP, catalog};
 use self::installed::installed;
 use crate::app::{CATEGORIES, INSTALLED_SORTS, SORTS, SOURCES, Tessera};
+use crate::i18n::{Shown, word};
 use crate::message::{Message, Section};
 use crate::model::{Build, Kind, Loader};
 use crate::theme::*;
@@ -37,13 +38,22 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .on_press(Message::Section(value))
     };
 
-    let search = search("Поиск по контенту...", &app.search, 200.0, Message::Search);
+    let search = search(
+        tr!("Поиск по контенту...", "Search content..."),
+        &app.search,
+        200.0,
+        Message::Search,
+    );
 
     let categories: Vec<&'static str> = CATEGORIES.iter().map(|c| c.0).collect();
     let sorts: Vec<&'static str> = SORTS.iter().map(|s| s.0).collect();
     let mut toolbar = row![
-        section(Section::Installed, "Установленные", Some(installed_count)),
-        section(Section::Catalog, "Каталог", None),
+        section(
+            Section::Installed,
+            tr!("Установленные", "Installed"),
+            Some(installed_count)
+        ),
+        section(Section::Catalog, tr!("Каталог", "Catalog"), None),
         Space::new().width(Fill),
         search,
         dropdown(&SOURCES[..], app.source, Message::Source),
@@ -65,14 +75,21 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let blocked = build.loader == Loader::Vanilla && kind.needs_loader();
     let body = match app.section {
         _ if blocked => empty(
-            "Нужен Fabric или NeoForge",
-            "Эта сборка на Vanilla, моды и шейдеры на ней не работают.",
+            tr!("Нужен Fabric или NeoForge", "Fabric or NeoForge required"),
+            tr!(
+                "Эта сборка на Vanilla, моды и шейдеры на ней не работают.",
+                "This build is Vanilla, mods and shaders don't work on it."
+            ),
             Some(
-                button(text("Новая сборка").size(12.0).font(SEMIBOLD))
-                    .padding([8.0, 14.0])
-                    .style(style::primary)
-                    .on_press(Message::NewBuild)
-                    .into(),
+                button(
+                    text(tr!("Новая сборка", "New build"))
+                        .size(12.0)
+                        .font(SEMIBOLD),
+                )
+                .padding([8.0, 14.0])
+                .style(style::primary)
+                .on_press(Message::NewBuild)
+                .into(),
             ),
         ),
         Section::Installed => scroll(container(installed(app, build)).padding(RIGHT_GAP))
@@ -80,8 +97,14 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .height(Fill)
             .into(),
         Section::Catalog if app.source == "CurseForge" => empty(
-            "CurseForge пока не подключён",
-            "Для него нужен отдельный API-ключ. Контент берётся с Modrinth.",
+            tr!(
+                "CurseForge пока не подключён",
+                "CurseForge isn't connected yet"
+            ),
+            tr!(
+                "Для него нужен отдельный API-ключ. Контент берётся с Modrinth.",
+                "It needs a separate API key. Content comes from Modrinth."
+            ),
             None,
         ),
         Section::Catalog => catalog(app, Some(build)),
@@ -107,19 +130,22 @@ fn dropdown<'a>(
     selected: &'static str,
     on_select: fn(&'static str) -> Message,
 ) -> Element<'a, Message> {
-    pick_list(options, Some(selected), on_select)
-        .width(selected.chars().count() as f32 * 6.4 + 30.0)
-        .handle(pick_list::Handle::Static(pick_list::Icon {
-            font: REGULAR,
-            code_point: '▾',
-            size: Some(11.0.into()),
-            line_height: text::LineHeight::default(),
-            shaping: text::Shaping::Advanced,
-        }))
-        .font(MEDIUM)
-        .text_size(11.5)
-        .padding([6.0, 9.0])
-        .style(style::dropdown)
-        .menu_style(style::options)
-        .into()
+    let shown: Vec<Shown> = options.borrow().iter().copied().map(Shown).collect();
+    pick_list(shown, Some(Shown(selected)), move |choice: Shown| {
+        on_select(choice.0)
+    })
+    .width(word(selected).chars().count() as f32 * 6.4 + 30.0)
+    .handle(pick_list::Handle::Static(pick_list::Icon {
+        font: REGULAR,
+        code_point: '▾',
+        size: Some(11.0.into()),
+        line_height: text::LineHeight::default(),
+        shaping: text::Shaping::Advanced,
+    }))
+    .font(MEDIUM)
+    .text_size(11.5)
+    .padding([6.0, 9.0])
+    .style(style::dropdown)
+    .menu_style(style::options)
+    .into()
 }

@@ -18,16 +18,32 @@ pub fn is_picture(path: &Path) -> bool {
 }
 
 fn convert(path: &Path) -> Result<Vec<u8>, String> {
-    let broken = |_| "Не удалось прочитать картинку. Подойдут PNG, JPG, WEBP или GIF".to_string();
+    let broken = |_| {
+        tr!(
+            "Не удалось прочитать картинку. Подойдут PNG, JPG, WEBP или GIF",
+            "Couldn't read the picture. PNG, JPG, WEBP or GIF work"
+        )
+        .to_string()
+    };
     let size = fs::metadata(path)
-        .map_err(|e| format!("Не удалось открыть файл: {e}"))?
+        .map_err(|e| {
+            trf!(
+                "Не удалось открыть файл: {e}",
+                "Couldn't open the file: {e}"
+            )
+        })?
         .len();
     if size > MAX_BYTES {
-        return Err("Картинка больше 20 МБ".into());
+        return Err(tr!("Картинка больше 20 МБ", "The picture is larger than 20 MB").into());
     }
     let mut decoder = ImageReader::open(path)
         .and_then(ImageReader::with_guessed_format)
-        .map_err(|e| format!("Не удалось открыть файл: {e}"))?
+        .map_err(|e| {
+            trf!(
+                "Не удалось открыть файл: {e}",
+                "Couldn't open the file: {e}"
+            )
+        })?
         .into_decoder()
         .map_err(broken)?;
     let orientation = decoder.orientation().map_err(broken)?;

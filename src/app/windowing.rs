@@ -29,7 +29,10 @@ impl Tessera {
 
     pub(super) fn open_target(&mut self, target: &str) {
         if let Err(error) = backend::open(target) {
-            self.notify(format!("Не удалось открыть {target}: {error}"));
+            self.notify(trf!(
+                "Не удалось открыть {target}: {error}",
+                "Couldn't open {target}: {error}"
+            ));
         }
     }
 

@@ -31,26 +31,58 @@ pub fn explain(error: &str) -> String {
         || lower.contains("does not own minecraft")
         || lower.contains("2148916233")
     {
-        "На этом аккаунте Microsoft нет лицензии Minecraft Java Edition.".into()
+        tr!(
+            "На этом аккаунте Microsoft нет лицензии Minecraft Java Edition.",
+            "This Microsoft account doesn't own Minecraft Java Edition."
+        )
+        .into()
     } else if lower.contains("xbox live is not available") || lower.contains("2148916238") {
-        "Xbox Live недоступен в вашем регионе или аккаунт не подтверждён.".into()
+        tr!(
+            "Xbox Live недоступен в вашем регионе или аккаунт не подтверждён.",
+            "Xbox Live is unavailable in your region or the account isn't verified."
+        )
+        .into()
     } else if lower.contains("invalid app registration") {
-        "Этот Application ID не одобрен Mojang для доступа к Minecraft Services.".into()
+        tr!(
+            "Этот Application ID не одобрен Mojang для доступа к Minecraft Services.",
+            "Mojang hasn't approved this Application ID for Minecraft Services."
+        )
+        .into()
     } else if lower.contains("aadsts70002") {
-        "В регистрации Azure не включён «Allow public client flows».".into()
+        tr!(
+            "В регистрации Azure не включён «Allow public client flows».",
+            "“Allow public client flows” is off in the Azure registration."
+        )
+        .into()
     } else if lower.contains("aadsts700016") || lower.contains("aadsts901002") {
-        "Неверный Application (client) ID.".into()
+        tr!(
+            "Неверный Application (client) ID.",
+            "Invalid Application (client) ID."
+        )
+        .into()
     } else if lower.contains("device code expired")
         || lower.contains("expired_token")
         || lower.contains("authentication timeout")
     {
-        "Код входа истёк, нажмите «Войти» ещё раз.".into()
+        tr!(
+            "Код входа истёк, нажмите «Войти» ещё раз.",
+            "The sign-in code expired, press “Sign in” again."
+        )
+        .into()
     } else if lower.contains("user cancelled") || lower.contains("authorization_declined") {
-        "Вход отменён.".into()
+        tr!("Вход отменён.", "Sign-in cancelled.").into()
     } else if lower.contains("network error") {
-        "Нет связи с Microsoft. Проверьте интернет и нажмите «Войти».".into()
+        tr!(
+            "Нет связи с Microsoft. Проверьте интернет и нажмите «Войти».",
+            "Can't reach Microsoft. Check your connection and press “Sign in”."
+        )
+        .into()
     } else if lower.contains("token expired or invalid") {
-        "Срок действия токена истёк, войдите заново.".into()
+        tr!(
+            "Срок действия токена истёк, войдите заново.",
+            "The session expired, sign in again."
+        )
+        .into()
     } else {
         error.to_string()
     }
@@ -70,7 +102,12 @@ fn entry(uuid: Option<&str>) -> Result<keyring::Entry, keyring::Error> {
 fn remember_token_sync(uuid: &str, token: &str) -> Result<(), String> {
     entry(Some(uuid))
         .and_then(|e| e.set_password(token))
-        .map_err(|e| format!("Не удалось сохранить вход: {e}"))?;
+        .map_err(|e| {
+            trf!(
+                "Не удалось сохранить вход: {e}",
+                "Couldn't save the sign-in: {e}"
+            )
+        })?;
     forget_sync(None);
     Ok(())
 }
@@ -86,7 +123,12 @@ async fn remember_async(profile: &UserProfile) -> Result<(), String> {
     let uuid = profile.uuid.clone();
     tokio::task::spawn_blocking(move || remember_token_sync(&uuid, &token))
         .await
-        .map_err(|e| format!("Не удалось сохранить вход: {e}"))?
+        .map_err(|e| {
+            trf!(
+                "Не удалось сохранить вход: {e}",
+                "Couldn't save the sign-in: {e}"
+            )
+        })?
 }
 
 fn saved_token_sync(uuid: Option<&str>) -> Option<SecretString> {

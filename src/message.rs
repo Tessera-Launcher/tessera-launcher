@@ -12,7 +12,7 @@ use crate::backend::java::Installed;
 use crate::backend::modrinth::Found;
 use crate::backend::mrpack::ImportEvent;
 use crate::backend::ping::Status;
-use crate::model::{Gc, InstalledMod, Kind, Loader};
+use crate::model::{Gc, InstalledMod, Kind, Language, Loader};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -175,6 +175,12 @@ pub enum Message {
     FolderPicked(Folder, Result<Option<PathBuf>, String>),
     ResetFolder(Folder),
     BuildsMoved(Option<PathBuf>, Result<Vec<PathBuf>, String>),
+    SetLanguage(Language),
+    PingEvery(u16),
+    PingTimeout(u8),
+    PingDue,
+    ToggleSection(bool),
+    TogglePin(String),
     AddAccount,
     SwitchAccount(String),
 }

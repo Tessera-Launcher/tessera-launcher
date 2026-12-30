@@ -83,7 +83,12 @@ pub(super) async fn latest(
         ],
     )
     .await?;
-    newest(versions).ok_or_else(|| format!("{project}: нет версии для Minecraft {mc}"))
+    newest(versions).ok_or_else(|| {
+        trf!(
+            "{project}: нет версии для Minecraft {mc}",
+            "{project}: no version for Minecraft {mc}"
+        )
+    })
 }
 
 pub(super) fn newest(mut versions: Vec<Version>) -> Option<Version> {

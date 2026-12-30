@@ -58,7 +58,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let bell = item(
         app,
         icons::BELL,
-        "Уведомления",
+        tr!("Уведомления", "Notifications"),
         app.notifications_open,
         Message::ToggleNotifications,
     );
@@ -87,28 +87,28 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         .padding(0)
         .style(style::primary)
         .on_press_maybe(app.current.map(Message::Play)),
-        "Играть",
+        tr!("Играть", "Play"),
     );
 
     let content = column![
         item(
             app,
             icons::LAYOUT_GRID,
-            "Контент сборки",
+            tr!("Контент сборки", "Build content"),
             app.page == Page::Build,
             Message::Open(Page::Build),
         ),
         item(
             app,
             icons::PACKAGE,
-            "Все сборки",
+            tr!("Все сборки", "All builds"),
             matches!(app.page, Page::Library | Page::Packs),
             Message::Open(Page::Library),
         ),
         item(
             app,
             icons::STAR,
-            "Серверы",
+            tr!("Серверы", "Servers"),
             app.servers_open,
             Message::ToggleServers
         ),
@@ -117,7 +117,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         item(
             app,
             icons::SETTINGS,
-            "Настройки",
+            tr!("Настройки", "Settings"),
             app.page == Page::Settings,
             Message::Open(Page::Settings),
         ),

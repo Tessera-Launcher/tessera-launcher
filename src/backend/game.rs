@@ -130,23 +130,33 @@ async fn forward(
         let message = match event {
             Event::Java(JavaEvent::JavaDownloadStarted { total_bytes, .. }) => {
                 java.start(total_bytes);
-                Some(GameEvent::Stage("Загрузка Java", Some(0.0)))
+                Some(GameEvent::Stage(
+                    tr!("Загрузка Java", "Downloading Java"),
+                    Some(0.0),
+                ))
             }
             Event::Java(JavaEvent::JavaDownloadProgress { bytes }) => java
                 .add(bytes)
-                .map(|p| GameEvent::Stage("Загрузка Java", Some(p))),
-            Event::Java(JavaEvent::JavaExtractionStarted { .. }) => {
-                Some(GameEvent::Stage("Распаковка Java", None))
-            }
+                .map(|p| GameEvent::Stage(tr!("Загрузка Java", "Downloading Java"), Some(p))),
+            Event::Java(JavaEvent::JavaExtractionStarted { .. }) => Some(GameEvent::Stage(
+                tr!("Распаковка Java", "Unpacking Java"),
+                None,
+            )),
             Event::Launch(LaunchEvent::InstallStarted { total_bytes, .. }) => {
                 game.start(total_bytes);
-                Some(GameEvent::Stage("Загрузка файлов игры", Some(0.0)))
+                Some(GameEvent::Stage(
+                    tr!("Загрузка файлов игры", "Downloading game files"),
+                    Some(0.0),
+                ))
             }
-            Event::Launch(LaunchEvent::InstallProgress { bytes }) => game
-                .add(bytes)
-                .map(|p| GameEvent::Stage("Загрузка файлов игры", Some(p))),
+            Event::Launch(LaunchEvent::InstallProgress { bytes }) => game.add(bytes).map(|p| {
+                GameEvent::Stage(
+                    tr!("Загрузка файлов игры", "Downloading game files"),
+                    Some(p),
+                )
+            }),
             Event::Launch(LaunchEvent::InstallCompleted { .. }) => {
-                Some(GameEvent::Stage("Запуск Java", None))
+                Some(GameEvent::Stage(tr!("Запуск Java", "Starting Java"), None))
             }
             Event::InstanceLaunched(launched) => Some(GameEvent::Started(launched.pid)),
             Event::ConsoleOutput(output) => {
@@ -186,14 +196,20 @@ async fn run(
         installing_java,
     ));
     let _ = subscribed.await;
-    let _ = sender.unbounded_send(GameEvent::Stage("Проверка аккаунта", None));
+    let _ = sender.unbounded_send(GameEvent::Stage(
+        tr!("Проверка аккаунта", "Checking the account"),
+        None,
+    ));
     let profile = account::refreshed(&request.client_id, Some(&profile.uuid))
         .await
         .ok()
         .flatten()
         .unwrap_or(profile);
 
-    let _ = sender.unbounded_send(GameEvent::Stage("Поиск Java", None));
+    let _ = sender.unbounded_send(GameEvent::Stage(
+        tr!("Поиск Java", "Looking for Java"),
+        None,
+    ));
     let mut version = request.version();
     let java_dirs = version.java_dirs().to_path_buf();
     let major = java::required(&request.mc);
@@ -201,9 +217,15 @@ async fn run(
     let build = request.build;
     if let Ok(Err(error)) = tokio::task::spawn_blocking(move || files::apply_datapacks(build)).await
     {
-        let _ = sender.unbounded_send(GameEvent::Line(format!("Датапаки: {error}")));
+        let _ = sender.unbounded_send(GameEvent::Line(trf!(
+            "Датапаки: {error}",
+            "Datapacks: {error}"
+        )));
     }
-    let _ = sender.unbounded_send(GameEvent::Stage("Получение метаданных", None));
+    let _ = sender.unbounded_send(GameEvent::Stage(
+        tr!("Получение метаданных", "Fetching metadata"),
+        None,
+    ));
     let memory = format!("{}G", request.memory_gb);
     let mut jvm = version
         .launch(&profile, JavaDistribution::Temurin)

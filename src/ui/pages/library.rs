@@ -31,32 +31,53 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let open = builds.iter().filter(|b| b.tab).count();
 
     let header = row![
-        text("Все сборки").size(18.0).font(BOLD),
-        text(format!(
+        text(tr!("Все сборки", "All builds")).size(18.0).font(BOLD),
+        text(trf!(
             "{} {} · {open} во вкладках",
+            "{} {} · {open} in tabs",
             builds.len(),
-            plural(builds.len(), "профиль", "профиля", "профилей")
+            if crate::i18n::english() {
+                if builds.len() == 1 {
+                    "profile"
+                } else {
+                    "profiles"
+                }
+            } else {
+                plural(builds.len(), "профиль", "профиля", "профилей")
+            }
         ))
         .size(10.5)
         .font(MONO)
         .color(TEXT_MUTED),
         Space::new().width(Fill),
-        button(labelled(icons::FOLDER, "Группа", TEXT))
+        button(labelled(icons::FOLDER, tr!("Группа", "Group"), TEXT))
             .padding([8.0, 12.0])
             .style(style::filled(CARD, TEXT))
             .on_press(Message::NewGroup),
-        button(labelled(icons::DOWNLOAD, "Готовые сборки", TEXT))
-            .padding([8.0, 12.0])
-            .style(style::filled(CARD, TEXT))
-            .on_press(Message::Open(Page::Packs)),
-        button(labelled(icons::FOLDER, "Импорт .mrpack", TEXT))
-            .padding([8.0, 12.0])
-            .style(style::filled(CARD, TEXT))
-            .on_press(Message::OpenImport),
-        button(labelled(icons::PLUS, "Новая сборка", PRIMARY_INK))
-            .padding([8.0, 14.0])
-            .style(style::primary)
-            .on_press(Message::NewBuild),
+        button(labelled(
+            icons::DOWNLOAD,
+            tr!("Готовые сборки", "Modpacks"),
+            TEXT
+        ))
+        .padding([8.0, 12.0])
+        .style(style::filled(CARD, TEXT))
+        .on_press(Message::Open(Page::Packs)),
+        button(labelled(
+            icons::FOLDER,
+            tr!("Импорт .mrpack", "Import .mrpack"),
+            TEXT
+        ))
+        .padding([8.0, 12.0])
+        .style(style::filled(CARD, TEXT))
+        .on_press(Message::OpenImport),
+        button(labelled(
+            icons::PLUS,
+            tr!("Новая сборка", "New build"),
+            PRIMARY_INK
+        ))
+        .padding([8.0, 14.0])
+        .style(style::primary)
+        .on_press(Message::NewBuild),
     ]
     .spacing(10.0)
     .align_y(Center);
@@ -76,14 +97,14 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         .on_press(Message::Group(value.map(String::from)))
     };
 
-    let mut filters = row![filter(None, "Все".into(), builds.len())].spacing(6.0);
+    let mut filters = row![filter(None, tr!("Все", "All").into(), builds.len())].spacing(6.0);
     for group in &app.library.groups {
         let count = builds.iter().filter(|b| &b.group == group).count();
         filters = filters.push(filter(Some(group.as_str()), group.clone(), count));
     }
 
     let search = search(
-        "Найти сборку...",
+        tr!("Найти сборку...", "Search builds..."),
         &app.library_search,
         220.0,
         Message::LibrarySearch,
@@ -97,7 +118,14 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         .collect();
 
     let cards = if shown.is_empty() {
-        empty("Здесь пусто", "Создайте сборку или измените фильтр.", None)
+        empty(
+            tr!("Здесь пусто", "Nothing here"),
+            tr!(
+                "Создайте сборку или измените фильтр.",
+                "Create a build or change the filter."
+            ),
+            None,
+        )
     } else {
         let mut rows = column![].spacing(12.0);
         for chunk in shown.chunks(COLUMNS) {
@@ -191,7 +219,7 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         column![
             title,
             text(if build.group.is_empty() {
-                "Без группы"
+                tr!("Без группы", "No group")
             } else {
                 &build.group
             })

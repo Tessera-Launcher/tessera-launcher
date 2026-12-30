@@ -38,9 +38,21 @@ pub(super) fn installed<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, M
     if shown.is_empty() {
         let total = build.mods.iter().filter(|m| m.kind == app.kind).count();
         let (title, hint) = if total == 0 {
-            ("Здесь пока пусто", "Откройте каталог и установите первое.")
+            (
+                tr!("Здесь пока пусто", "Nothing here yet"),
+                tr!(
+                    "Откройте каталог и установите первое.",
+                    "Open the catalog and install something."
+                ),
+            )
         } else {
-            ("Ничего не найдено", "Измените поиск или категорию.")
+            (
+                tr!("Ничего не найдено", "Nothing found"),
+                tr!(
+                    "Измените поиск или категорию.",
+                    "Change the search or category."
+                ),
+            )
         };
         return empty(title, hint, None);
     }
@@ -62,9 +74,12 @@ fn installed_card<'a>(
         meta.push(&item.author);
     }
     if crate::backend::files::is_local(&item.slug) {
-        meta.push("версия неизвестна");
+        meta.push(tr!("версия неизвестна", "version unknown"));
     } else if item.version.is_empty() {
-        meta.push("версия подберётся при запуске");
+        meta.push(tr!(
+            "версия подберётся при запуске",
+            "version chosen at launch"
+        ));
     } else {
         meta.push(&item.version);
     }
@@ -73,10 +88,15 @@ fn installed_card<'a>(
     let key = (build.id, item.kind, item.slug.clone());
     let busy = app.installing.contains(&key);
     if busy {
-        actions.push(text("Загрузка…").size(11.0).color(TEXT_SECONDARY).into());
+        actions.push(
+            text(tr!("Загрузка…", "Downloading…"))
+                .size(11.0)
+                .color(TEXT_SECONDARY)
+                .into(),
+        );
     } else if item.file.is_none() && !crate::backend::files::is_local(&item.slug) {
         actions.push(
-            button(text("Скачать").size(10.0).font(SEMIBOLD))
+            button(text(tr!("Скачать", "Download")).size(10.0).font(SEMIBOLD))
                 .padding([4.0, 8.0])
                 .style(style::filled(BADGE, TEXT))
                 .on_press(Message::Install(item.kind, item.slug.clone()))
@@ -85,7 +105,7 @@ fn installed_card<'a>(
     } else if let Some(version) = app.updates.get(&key) {
         actions.push(
             button(
-                text(format!("Обновить до {version}"))
+                text(trf!("Обновить до {version}", "Update to {version}"))
                     .size(10.0)
                     .font(SEMIBOLD),
             )
@@ -125,9 +145,9 @@ fn installed_card<'a>(
             ),
             name: &item.name,
             meta: meta.join(" · "),
-            description: &item.description,
+            description: crate::i18n::word(&item.description),
             stats: if crate::backend::files::is_local(&item.slug) {
-                format!("{} · локальный файл", size(item.size))
+                trf!("{} · локальный файл", "{} · local file", size(item.size))
             } else {
                 format!(
                     "{} · ↓ {} · Modrinth",

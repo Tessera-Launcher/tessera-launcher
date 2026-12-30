@@ -37,10 +37,10 @@ pub(super) fn export<'a>(
     };
     let body = column![
         field(
-            "Куда сохранить",
+            tr!("Куда сохранить", "Save to"),
             row![
-                input("путь к файлу .mrpack", path, Message::ExportPath, Message::Export),
-                button(text("Обзор…").size(11.5).font(MEDIUM))
+                input(tr!("путь к файлу .mrpack", "path to the .mrpack file"), path, Message::ExportPath, Message::Export),
+                button(text(tr!("Обзор…", "Browse…")).size(11.5).font(MEDIUM))
                     .padding([9.0, 12.0])
                     .style(style::filled(CARD, TEXT))
                     .on_press(Message::PickExport),
@@ -48,24 +48,24 @@ pub(super) fn export<'a>(
             .spacing(8.0),
         ),
         option(
-            "Настройки игры и модов",
+            tr!("Настройки игры и модов", "Game and mod settings"),
             settings,
             Message::ExportSettings
         ),
-        option("Миры", worlds, Message::ExportWorlds),
-        text("Файлы с Modrinth добавятся ссылками, остальные попадут в архив целиком. Выключенные моды не экспортируются.")
+        option(tr!("Миры", "Worlds"), worlds, Message::ExportWorlds),
+        text(tr!("Файлы с Modrinth добавятся ссылками, остальные попадут в архив целиком. Выключенные моды не экспортируются.", "Modrinth files are added as links, the rest are packed whole. Disabled mods aren't exported."))
             .size(10.5)
             .color(TEXT_MUTED),
     ]
     .spacing(12.0);
     let ready = !app.exporting && !path.trim().is_empty();
     let label = if app.exporting {
-        "Собираем…"
+        tr!("Собираем…", "Packing…")
     } else {
-        "Экспортировать"
+        tr!("Экспортировать", "Export")
     };
     frame(
-        "Экспорт сборки",
+        tr!("Экспорт сборки", "Build export"),
         body.into(),
         buttons(None, label, ready.then_some(Message::Export)),
     )
@@ -79,29 +79,42 @@ pub(super) fn import(path: &str) -> Element<'_, Message> {
             .on_press_maybe(message)
     };
     let body = column![
-        action("Выбрать файл…", Some(Message::PickPack)),
-        text("или перетащите .mrpack в окно лаунчера, или вставьте путь")
-            .size(11.0)
-            .color(TEXT_MUTED),
-        text_input("путь к файлу .mrpack", path)
-            .on_input(Message::ImportPath)
-            .on_submit(Message::ImportFile)
-            .size(12.0)
-            .padding([9.0, 10.0])
-            .style(style::input),
+        action(
+            tr!("Выбрать файл…", "Choose file…"),
+            Some(Message::PickPack)
+        ),
+        text(tr!(
+            "или перетащите .mrpack в окно лаунчера, или вставьте путь",
+            "or drop an .mrpack into the launcher window, or paste a path"
+        ))
+        .size(11.0)
+        .color(TEXT_MUTED),
+        text_input(
+            tr!("путь к файлу .mrpack", "path to the .mrpack file"),
+            path
+        )
+        .on_input(Message::ImportPath)
+        .on_submit(Message::ImportFile)
+        .size(12.0)
+        .padding([9.0, 10.0])
+        .style(style::input),
     ]
     .spacing(12.0);
     let footer = row![
         Space::new().width(Fill),
-        button(text("Отмена").size(12.0).font(MEDIUM))
+        button(text(tr!("Отмена", "Cancel")).size(12.0).font(MEDIUM))
             .padding([8.0, 14.0])
             .style(style::chip(false))
             .on_press(Message::CloseModal),
         action(
-            "Импортировать",
+            tr!("Импортировать", "Import"),
             (!path.trim().is_empty()).then_some(Message::ImportFile)
         ),
     ]
     .spacing(8.0);
-    frame("Импорт сборки", body.into(), footer.into())
+    frame(
+        tr!("Импорт сборки", "Import build"),
+        body.into(),
+        footer.into(),
+    )
 }

@@ -15,7 +15,10 @@ impl Tessera {
     pub(super) fn save(&mut self) {
         self.library.sync_tabs();
         if let Err(error) = storage::save(&self.library) {
-            self.notify(format!("Не удалось сохранить настройки: {error}"));
+            self.notify(trf!(
+                "Не удалось сохранить настройки: {error}",
+                "Couldn't save settings: {error}"
+            ));
         }
     }
 

@@ -23,7 +23,10 @@ impl Tessera {
 
     pub(super) fn play(&mut self, build: u64, server: Option<String>) -> Task<Message> {
         if self.run.is_some() {
-            self.notify("Игра уже запускается или запущена");
+            self.notify(tr!(
+                "Игра уже запускается или запущена",
+                "The game is already starting or running"
+            ));
             return Task::none();
         }
         if self.account.is_none() {
@@ -32,7 +35,10 @@ impl Tessera {
             return Task::none();
         }
         if self.is_installing(build) {
-            self.notify("Дождитесь окончания установки модов");
+            self.notify(tr!(
+                "Дождитесь окончания установки модов",
+                "Wait for mods to finish installing"
+            ));
             return Task::none();
         }
         let sync = self.sync_mods(build, false);
@@ -56,7 +62,7 @@ impl Tessera {
             watch: crash::Watch::default(),
             stopping: false,
             pid: None,
-            stage: "Подготовка",
+            stage: tr!("Подготовка", "Preparing"),
             progress: None,
         });
         let next = if missing.is_empty() {
@@ -64,7 +70,7 @@ impl Tessera {
         } else {
             let (task, handle) = self.install(build, missing).abortable();
             if let Some(run) = &mut self.run {
-                run.stage = "Загрузка модов";
+                run.stage = tr!("Загрузка модов", "Downloading mods");
                 run.download = Some(handle);
             }
             task
@@ -80,8 +86,11 @@ impl Tessera {
         let id = run.request.build;
         let request = run.request.clone();
         let line = match &request.server {
-            Some(address) => format!("[Tessera] Запуск с подключением к {address}"),
-            None => "[Tessera] Запуск игры".to_string(),
+            Some(address) => trf!(
+                "[Tessera] Запуск с подключением к {address}",
+                "[Tessera] Launching and connecting to {address}"
+            ),
+            None => tr!("[Tessera] Запуск игры", "[Tessera] Launching the game").to_string(),
         };
         let profile = (**profile).clone();
         self.log(id, line);
@@ -107,10 +116,16 @@ impl Tessera {
                 if let Some(run) = &mut self.run {
                     run.pid = Some(pid);
                     run.stopping = false;
-                    run.stage = "Игра запущена";
+                    run.stage = tr!("Игра запущена", "Game running");
                     run.progress = None;
                 }
-                self.log(build, format!("[Tessera] Игра запущена, PID {pid}"));
+                self.log(
+                    build,
+                    trf!(
+                        "[Tessera] Игра запущена, PID {pid}",
+                        "[Tessera] Game started, PID {pid}"
+                    ),
+                );
                 if let Some(target) = self.build_mut(build) {
                     target.last_launch = Some(now());
                 }
@@ -127,10 +142,15 @@ impl Tessera {
             }
             GameEvent::Exited(code) => {
                 let run = self.run.take();
-                let shown = code.map_or("неизвестен".into(), |c| c.to_string());
+                let shown = code.map_or(tr!("неизвестен", "unknown").into(), |c| {
+                    c.to_string()
+                });
                 self.log(
                     build,
-                    format!("[Tessera] Игра закрыта, код выхода: {shown}"),
+                    trf!(
+                        "[Tessera] Игра закрыта, код выхода: {shown}",
+                        "[Tessera] Game closed, exit code: {shown}"
+                    ),
                 );
                 if let Some(run) = run
                     && !run.stopping
@@ -142,7 +162,13 @@ impl Tessera {
             }
             GameEvent::Failed(error) => {
                 self.run = None;
-                self.log(build, format!("[Tessera] Ошибка запуска: {error}"));
+                self.log(
+                    build,
+                    trf!(
+                        "[Tessera] Ошибка запуска: {error}",
+                        "[Tessera] Launch error: {error}"
+                    ),
+                );
                 self.report_crash(build, "Не удалось запустить игру", error);
             }
             GameEvent::Cancelled => self.cancelled(build),
@@ -151,7 +177,10 @@ impl Tessera {
 
     pub(super) fn cancelled(&mut self, build: u64) {
         self.run = None;
-        self.log(build, "[Tessera] Запуск отменён");
+        self.log(
+            build,
+            tr!("[Tessera] Запуск отменён", "[Tessera] Launch cancelled"),
+        );
     }
 
     pub(super) fn report_crash(&mut self, build: u64, title: &'static str, reason: String) {
@@ -159,7 +188,7 @@ impl Tessera {
             return;
         };
         self.record(title, name.clone(), false);
-        self.notify(format!("{title}: {name}"));
+        self.notify(format!("{}: {name}", crate::i18n::word(title)));
         if self.modal.is_none() {
             self.toast = None;
             self.modal = Some(Modal::Crash {
@@ -185,7 +214,7 @@ impl Tessera {
             self.cancelled(build);
         } else if let Some(cancel) = run.cancel.take() {
             run.stopping = true;
-            run.stage = "Отмена…";
+            run.stage = tr!("Отмена…", "Cancelling…");
             run.progress = None;
             let _ = cancel.send(());
         }

@@ -157,7 +157,10 @@ impl Tessera {
             AuthStep::Failed(error) => {
                 let reason = account::explain(&error);
                 self.auth = Auth::Error(reason.clone());
-                self.notify(format!("Вход не выполнен. {reason}"));
+                self.notify(trf!(
+                    "Вход не выполнен. {reason}",
+                    "Sign-in failed. {reason}"
+                ));
             }
         }
         Task::none()
@@ -167,7 +170,10 @@ impl Tessera {
         let dir = files::instance_dir(id);
         match std::fs::create_dir_all(&dir) {
             Ok(()) => self.open_target(&dir.to_string_lossy()),
-            Err(error) => self.notify(format!("Не удалось создать папку: {error}")),
+            Err(error) => self.notify(trf!(
+                "Не удалось создать папку: {error}",
+                "Couldn't create the folder: {error}"
+            )),
         }
     }
 }

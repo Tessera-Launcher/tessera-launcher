@@ -33,7 +33,10 @@ impl Tessera {
                 .of(form.loader, &form.mc)
                 .is_some_and(Vec::is_empty)
         {
-            return Some("Для этой версии Minecraft такого загрузчика нет");
+            return Some(tr!(
+                "Для этой версии Minecraft такого загрузчика нет",
+                "This loader is not available for this Minecraft version"
+            ));
         }
         form.error()
     }
@@ -94,7 +97,10 @@ impl Tessera {
                     }
                 }
                 if locked {
-                    self.notify("Пока сборка занята, память и Java не меняются");
+                    self.notify(tr!(
+                        "Пока сборка занята, память и Java не меняются",
+                        "Memory and Java can't change while the build is busy"
+                    ));
                 }
                 self.save();
                 Task::none()
@@ -108,7 +114,10 @@ impl Tessera {
             Avatar::New(bytes, _) => match avatar::store(&files::instance_dir(id), bytes) {
                 Ok(name) => Some(name),
                 Err(error) => {
-                    self.notify(format!("Не удалось сохранить картинку: {error}"));
+                    self.notify(trf!(
+                        "Не удалось сохранить картинку: {error}",
+                        "Couldn't save the picture: {error}"
+                    ));
                     self.build(id).and_then(|b| b.avatar.clone())
                 }
             },
@@ -127,14 +136,20 @@ impl Tessera {
             return;
         }
         if self.is_running(id) || self.is_installing(id) {
-            self.notify("Сначала дождитесь окончания игры или установки");
+            self.notify(tr!(
+                "Сначала дождитесь окончания игры или установки",
+                "Wait for the game or installation to finish first"
+            ));
             return;
         }
         let dir = files::instance_dir(id);
         if dir.exists()
             && let Err(error) = std::fs::remove_dir_all(&dir)
         {
-            self.notify(format!("Не удалось удалить папку сборки: {error}"));
+            self.notify(trf!(
+                "Не удалось удалить папку сборки: {error}",
+                "Couldn't delete the build folder: {error}"
+            ));
             return;
         }
         self.modal = None;
@@ -162,7 +177,7 @@ impl Tessera {
         self.modal = Some(Modal::Build(Form {
             id: None,
             avatar: Avatar::Keep(None),
-            name: "Новая сборка".into(),
+            name: tr!("Новая сборка", "New build").into(),
             loader: Loader::Fabric,
             loader_version: String::new(),
             mc: self.versions.game.first().cloned().unwrap_or_default(),

@@ -34,13 +34,20 @@ pub(super) fn crash<'a>(
             .on_press(message)
     };
     let footer = row![
-        secondary("Скопировать лог", Message::Copy(log.join("\n"))),
+        secondary(
+            tr!("Скопировать лог", "Copy log"),
+            Message::Copy(log.join("\n"))
+        ),
         Space::new().width(Fill),
-        secondary("Закрыть", Message::CloseModal),
-        button(text("Открыть логи").size(11.5).font(SEMIBOLD))
-            .padding([8.0, 12.0])
-            .style(style::primary)
-            .on_press(Message::ShowLogs(build)),
+        secondary(tr!("Закрыть", "Close"), Message::CloseModal),
+        button(
+            text(tr!("Открыть логи", "Open logs"))
+                .size(11.5)
+                .font(SEMIBOLD)
+        )
+        .padding([8.0, 12.0])
+        .style(style::primary)
+        .on_press(Message::ShowLogs(build)),
     ]
     .spacing(8.0)
     .align_y(Center);

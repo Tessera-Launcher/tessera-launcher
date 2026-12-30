@@ -70,7 +70,13 @@ where
             .build()
         {
             Ok(runtime) => runtime.block_on(job(sender)),
-            Err(error) => eprintln!("Не удалось запустить фоновую задачу: {error}"),
+            Err(error) => eprintln!(
+                "{}",
+                trf!(
+                    "Не удалось запустить фоновую задачу: {error}",
+                    "Couldn't start a background task: {error}"
+                )
+            ),
         }
     });
     receiver

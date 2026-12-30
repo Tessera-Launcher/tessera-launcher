@@ -16,19 +16,25 @@ pub fn client() -> Result<reqwest::Client, String> {
 
 fn describe(error: &reqwest::Error) -> String {
     if let Some(status) = error.status() {
-        return format!("сервер ответил {status}");
+        return trf!("сервер ответил {status}", "the server replied {status}");
     }
-    let host = error.url().and_then(|u| u.host_str()).unwrap_or("серверу");
+    let host = error
+        .url()
+        .and_then(|u| u.host_str())
+        .unwrap_or(tr!("серверу", "server"));
     let mut cause: &dyn std::error::Error = error;
     while let Some(next) = cause.source() {
         cause = next;
     }
     let what = if error.is_timeout() {
-        "не отвечает".to_string()
+        tr!("не отвечает", "not responding").to_string()
     } else {
-        format!("нет соединения ({cause})")
+        trf!("нет соединения ({cause})", "no connection ({cause})")
     };
-    format!("{host}: {what}. Проверьте интернет, VPN или прокси и повторите.")
+    trf!(
+        "{host}: {what}. Проверьте интернет, VPN или прокси и повторите.",
+        "{host}: {what}. Check your internet, VPN or proxy and try again."
+    )
 }
 
 fn temporary(error: &reqwest::Error) -> bool {
@@ -41,7 +47,7 @@ pub async fn bytes(request: reqwest::RequestBuilder) -> Result<Vec<u8>, String> 
     let mut attempt = 1;
     loop {
         let Some(current) = request.try_clone() else {
-            return Err("запрос нельзя повторить".into());
+            return Err(tr!("запрос нельзя повторить", "the request can't be retried").into());
         };
         let result = async {
             let response = current.send().await?.error_for_status()?;
@@ -61,5 +67,10 @@ pub async fn bytes(request: reqwest::RequestBuilder) -> Result<Vec<u8>, String> 
 
 pub async fn json<T: DeserializeOwned>(url: &str) -> Result<T, String> {
     let body = bytes(client()?.get(url)).await?;
-    serde_json::from_slice(&body).map_err(|e| format!("Непонятный ответ сервера: {e}"))
+    serde_json::from_slice(&body).map_err(|e| {
+        trf!(
+            "Непонятный ответ сервера: {e}",
+            "Unreadable server reply: {e}"
+        )
+    })
 }

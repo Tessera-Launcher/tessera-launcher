@@ -75,11 +75,11 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Mod => "Моды",
-            Kind::ResourcePack => "Ресурспаки",
-            Kind::Shader => "Шейдеры",
-            Kind::DataPack => "Датапаки",
-            Kind::Modpack => "Готовые сборки",
+            Kind::Mod => tr!("Моды", "Mods"),
+            Kind::ResourcePack => tr!("Ресурспаки", "Resource packs"),
+            Kind::Shader => tr!("Шейдеры", "Shaders"),
+            Kind::DataPack => tr!("Датапаки", "Datapacks"),
+            Kind::Modpack => tr!("Готовые сборки", "Modpacks"),
         }
     }
 
@@ -192,6 +192,38 @@ pub struct Library {
     pub active_account: Option<String>,
     #[serde(default)]
     pub folders: Folders,
+    #[serde(default)]
+    pub prefs: Prefs,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    System,
+    Russian,
+    English,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub language: Language,
+    pub ping_every: u16,
+    pub ping_timeout: u8,
+    pub show_pinned: bool,
+    pub show_recent: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            language: Language::System,
+            ping_every: 60,
+            ping_timeout: 3,
+            show_pinned: true,
+            show_recent: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

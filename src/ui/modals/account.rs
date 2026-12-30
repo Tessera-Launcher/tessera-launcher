@@ -8,33 +8,48 @@ use crate::theme::*;
 use crate::ui::style;
 
 pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
-    let hint = text("Нужен аккаунт Microsoft с лицензией Minecraft Java Edition.")
-        .size(11.0)
-        .color(TEXT_MUTED);
+    let hint = text(tr!(
+        "Нужен аккаунт Microsoft с лицензией Minecraft Java Edition.",
+        "You need a Microsoft account that owns Minecraft Java Edition."
+    ))
+    .size(11.0)
+    .color(TEXT_MUTED);
     let (body, confirm, message): (Element<'_, Message>, &str, Option<Message>) = match &app.auth {
         Auth::Idle => (
             column![
                 text(if app.library.accounts.is_empty() {
-                    "Войдите в аккаунт Microsoft, на котором куплен Minecraft."
+                    tr!(
+                        "Войдите в аккаунт Microsoft, на котором куплен Minecraft.",
+                        "Sign in to the Microsoft account that owns Minecraft."
+                    )
                 } else {
-                    "Для другого аккаунта выберите его на странице Microsoft."
+                    tr!(
+                        "Для другого аккаунта выберите его на странице Microsoft.",
+                        "For another account, pick it on the Microsoft page."
+                    )
                 })
                 .size(12.0),
                 hint,
             ]
             .spacing(6.0)
             .into(),
-            "Войти",
+            tr!("Войти", "Sign in"),
             Some(Message::SignIn),
         ),
         Auth::Connecting => (
-            text("Связываемся с Microsoft…").size(12.0).into(),
-            "Войти",
+            text(tr!("Связываемся с Microsoft…", "Contacting Microsoft…"))
+                .size(12.0)
+                .into(),
+            tr!("Войти", "Sign in"),
             None,
         ),
         Auth::Code { code, url } => (
             column![
-                text("Откройте страницу Microsoft и введите этот код:").size(12.0),
+                text(tr!(
+                    "Откройте страницу Microsoft и введите этот код:",
+                    "Open the Microsoft page and enter this code:"
+                ))
+                .size(12.0),
                 container(text(code).size(24.0).font(BOLD))
                     .center_x(Fill)
                     .padding(10.0)
@@ -45,7 +60,7 @@ pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
                         .font(MONO)
                         .color(TEXT_MUTED)
                         .width(Fill),
-                    button(text("Скопировать код").size(11.0))
+                    button(text(tr!("Скопировать код", "Copy code")).size(11.0))
                         .padding([6.0, 10.0])
                         .style(style::filled(CARD, TEXT))
                         .on_press(Message::Copy(code.clone())),
@@ -56,24 +71,26 @@ pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
             ]
             .spacing(10.0)
             .into(),
-            "Открыть страницу",
+            tr!("Открыть страницу", "Open page"),
             Some(Message::Browse(url.clone())),
         ),
         Auth::Error(error) => (
             column![
-                text("Вход не выполнен").size(12.0).font(SEMIBOLD),
+                text(tr!("Вход не выполнен", "Sign-in failed"))
+                    .size(12.0)
+                    .font(SEMIBOLD),
                 text(error).size(11.5).color(DANGER),
                 hint,
             ]
             .spacing(8.0)
             .into(),
-            "Повторить",
+            tr!("Повторить", "Retry"),
             Some(Message::SignIn),
         ),
     };
 
     frame(
-        "Вход через Microsoft",
+        tr!("Вход через Microsoft", "Sign in with Microsoft"),
         body,
         buttons(None, confirm, message),
     )

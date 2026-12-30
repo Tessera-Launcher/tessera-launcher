@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use iced::Task;
 
 use super::{Modal, Tessera};
@@ -7,9 +9,11 @@ use crate::model::Server;
 
 impl Tessera {
     pub(super) fn ping_servers(&self) -> Task<Message> {
+        let seconds = self.library.prefs.ping_timeout.max(1);
+        let timeout = Duration::from_secs(seconds.into());
         Task::batch(self.library.servers.iter().map(|server| {
             let address = server.address.clone();
-            Task::perform(ping::status(address.clone()), move |online| {
+            Task::perform(ping::status(address.clone(), timeout), move |online| {
                 Message::Pinged(address.clone(), online)
             })
         }))
@@ -23,7 +27,7 @@ impl Tessera {
                     build,
                 });
             }
-            None => self.notify("Сначала создайте сборку"),
+            None => self.notify(tr!("Сначала создайте сборку", "Create a build first")),
         }
     }
 
@@ -56,6 +60,18 @@ impl Tessera {
     pub(super) fn remove_server(&mut self, address: String) {
         self.library.servers.retain(|s| s.address != address);
         self.save();
+    }
+
+    pub(super) fn toggle_pin(&mut self, address: String) {
+        if let Some(server) = self
+            .library
+            .servers
+            .iter_mut()
+            .find(|s| s.address == address)
+        {
+            server.pinned = !server.pinned;
+            self.save();
+        }
     }
 
     pub(super) fn join(&mut self, address: String) -> Task<Message> {

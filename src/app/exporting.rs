@@ -27,7 +27,10 @@ impl Tessera {
             return Task::none();
         };
         if self.is_running(id) || self.is_installing(id) {
-            self.notify("Сначала дождитесь окончания игры или установки");
+            self.notify(tr!(
+                "Сначала дождитесь окончания игры или установки",
+                "Wait for the game or installation to finish first"
+            ));
             return Task::none();
         }
         if found
@@ -35,7 +38,10 @@ impl Tessera {
             .iter()
             .any(|m| m.enabled && m.file.is_none() && !files::is_local(&m.slug))
         {
-            self.notify("Часть модов ещё не скачана. Скачайте их и повторите экспорт");
+            self.notify(tr!(
+                "Часть модов ещё не скачана. Скачайте их и повторите экспорт",
+                "Some mods aren't downloaded yet. Download them and export again"
+            ));
             return Task::none();
         }
         let mut target = std::path::PathBuf::from(path.trim().trim_matches('"'));
@@ -46,7 +52,10 @@ impl Tessera {
             target.as_mut_os_string().push(".mrpack");
         }
         if !target.is_absolute() {
-            self.notify("Укажите полный путь к файлу");
+            self.notify(tr!(
+                "Укажите полный путь к файлу",
+                "Enter the full file path"
+            ));
             return Task::none();
         }
         let request = export::Request {
@@ -114,12 +123,14 @@ impl Tessera {
                     .file_name()
                     .map_or(path.clone(), |n| n.to_string_lossy().into_owned());
                 self.record("Экспорт сборки", file, false);
-                self.notify(format!(
+                self.notify(trf!(
                     "Сборка сохранена: {path}\nПо ссылкам с Modrinth: {}, файлов внутри: {}",
-                    summary.linked, summary.bundled
+                    "Build saved: {path}\nLinked from Modrinth: {}, files inside: {}",
+                    summary.linked,
+                    summary.bundled
                 ));
             }
-            Err(error) => self.notify(format!("Экспорт не удался. {error}")),
+            Err(error) => self.notify(trf!("Экспорт не удался. {error}", "Export failed. {error}")),
         }
     }
 }

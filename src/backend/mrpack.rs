@@ -90,32 +90,54 @@ fn allowed(url: &str) -> bool {
 
 fn target(index: &Index) -> Result<(String, Loader, String), String> {
     if index.format_version != 1 || index.game != "minecraft" {
-        return Err("Этот формат сборки не поддерживается".into());
+        return Err(tr!(
+            "Этот формат сборки не поддерживается",
+            "This pack format isn't supported"
+        )
+        .into());
     }
     let dependencies = &index.dependencies;
     let mc = dependencies
         .get("minecraft")
-        .ok_or("В сборке не указана версия Minecraft")?
+        .ok_or(tr!(
+            "В сборке не указана версия Minecraft",
+            "The pack doesn't name a Minecraft version"
+        ))?
         .clone();
     if let Some(version) = dependencies.get("fabric-loader") {
         Ok((mc, Loader::Fabric, version.clone()))
     } else if let Some(version) = dependencies.get("neoforge") {
         Ok((mc, Loader::NeoForge, version.clone()))
     } else if dependencies.contains_key("forge") || dependencies.contains_key("quilt-loader") {
-        Err("Сборки на Forge и Quilt пока не поддерживаются".into())
+        Err(tr!(
+            "Сборки на Forge и Quilt пока не поддерживаются",
+            "Forge and Quilt packs aren't supported yet"
+        )
+        .into())
     } else {
         Ok((mc, Loader::Vanilla, String::new()))
     }
 }
 
 pub(crate) fn unpack(archive: &Path, folder: &Path) -> Result<Index, String> {
-    let broken = |e: &dyn std::fmt::Display| format!("Не удалось прочитать .mrpack: {e}");
+    let broken = |e: &dyn std::fmt::Display| {
+        trf!(
+            "Не удалось прочитать .mrpack: {e}",
+            "Couldn't read the .mrpack: {e}"
+        )
+    };
     let file = fs::File::open(archive).map_err(|e| broken(&e))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| broken(&e))?;
 
     let mut text = String::new();
     zip.by_name("modrinth.index.json")
-        .map_err(|_| "Это не сборка Modrinth: нет modrinth.index.json".to_string())?
+        .map_err(|_| {
+            tr!(
+                "Это не сборка Modrinth: нет modrinth.index.json",
+                "Not a Modrinth pack: modrinth.index.json is missing"
+            )
+            .to_string()
+        })?
         .take(INDEX_LIMIT)
         .read_to_string(&mut text)
         .map_err(|e| broken(&e))?;
@@ -132,8 +154,8 @@ pub(crate) fn unpack(archive: &Path, folder: &Path) -> Result<Index, String> {
             if rest.is_empty() || entry.is_dir() {
                 continue;
             }
-            let relative =
-                safe_relative(&rest).ok_or_else(|| format!("Подозрительный путь: {rest}"))?;
+            let relative = safe_relative(&rest)
+                .ok_or_else(|| trf!("Подозрительный путь: {rest}", "Suspicious path: {rest}"))?;
             let path = folder.join(relative);
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -141,18 +163,23 @@ pub(crate) fn unpack(archive: &Path, folder: &Path) -> Result<Index, String> {
             let mut out = fs::File::create(&path).map_err(|e| e.to_string())?;
             let written =
                 io::copy(&mut (&mut entry).take(left + 1), &mut out).map_err(|e| broken(&e))?;
-            left = left
-                .checked_sub(written)
-                .ok_or("Сборка слишком большая после распаковки")?;
+            left = left.checked_sub(written).ok_or(tr!(
+                "Сборка слишком большая после распаковки",
+                "The pack is too large once unpacked"
+            ))?;
         }
     }
     Ok(index)
 }
 
 async fn fetch(client: reqwest::Client, file: PackFile, folder: PathBuf) -> Result<(), String> {
-    let relative =
-        safe_relative(&file.path).ok_or_else(|| format!("Подозрительный путь: {}", file.path))?;
-    let mut failure = format!("{}: нет разрешённых ссылок", file.path);
+    let relative = safe_relative(&file.path)
+        .ok_or_else(|| trf!("Подозрительный путь: {}", "Suspicious path: {}", file.path))?;
+    let mut failure = trf!(
+        "{}: нет разрешённых ссылок",
+        "{}: no allowed download links",
+        file.path
+    );
     for url in file.downloads.iter().filter(|url| allowed(url)) {
         match net::bytes(client.get(url)).await {
             Ok(bytes) if files::sha512(&bytes).eq_ignore_ascii_case(&file.hashes.sha512) => {
@@ -166,7 +193,7 @@ async fn fetch(client: reqwest::Client, file: PackFile, folder: PathBuf) -> Resu
                     .await
                     .map_err(|e| e.to_string());
             }
-            Ok(_) => failure = format!("{}: SHA-512 не совпал", file.path),
+            Ok(_) => failure = trf!("{}: SHA-512 не совпал", "{}: SHA-512 mismatch", file.path),
             Err(error) => failure = format!("{}: {error}", file.path),
         }
     }
@@ -187,14 +214,14 @@ async fn run(
     let archive = match source {
         Source::File(path) => path,
         Source::Project(slug) => {
-            report("Скачиваем сборку…".into());
+            report(tr!("Скачиваем сборку…", "Downloading the pack…").into());
             let path = folder.join(".download.mrpack");
             modrinth::download_pack(&slug, &path).await?;
             path
         }
     };
 
-    report("Распаковка…".into());
+    report(tr!("Распаковка…", "Unpacking…").into());
     let (from, to) = (archive.clone(), folder.to_path_buf());
     let index = tokio::task::spawn_blocking(move || unpack(&from, &to))
         .await
@@ -210,7 +237,11 @@ async fn run(
     let client = net::client()?;
     let mut done = 0;
     for group in wanted.chunks(PARALLEL) {
-        report(format!("Скачано файлов: {done} из {}", wanted.len()));
+        report(trf!(
+            "Скачано файлов: {done} из {}",
+            "Files downloaded: {done} of {}",
+            wanted.len()
+        ));
         let tasks: Vec<_> = group
             .iter()
             .map(|file| tokio::spawn(fetch(client.clone(), file.clone(), folder.to_path_buf())))

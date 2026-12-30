@@ -1,14 +1,17 @@
 #[derive(Debug, Default)]
 pub struct Watch {
-    cause: Option<&'static str>,
+    cause: Option<[&'static str; 2]>,
     detail: Option<String>,
     description: Option<String>,
 }
 
-const CAUSES: [(&[&str], &str); 7] = [
+const CAUSES: [(&[&str], [&str; 2]); 7] = [
     (
         &["java.lang.OutOfMemoryError"],
-        "Игре не хватило памяти. Увеличьте Xmx в настройках сборки.",
+        [
+            "Игре не хватило памяти. Увеличьте Xmx в настройках сборки.",
+            "The game ran out of memory. Raise Xmx in the build settings.",
+        ],
     ),
     (
         &[
@@ -16,15 +19,24 @@ const CAUSES: [(&[&str], &str); 7] = [
             "insufficient memory for the Java Runtime",
             "Invalid maximum heap size",
         ],
-        "Java не смогла получить столько памяти. Уменьшите Xmx в настройках сборки.",
+        [
+            "Java не смогла получить столько памяти. Уменьшите Xmx в настройках сборки.",
+            "Java couldn't get that much memory. Lower Xmx in the build settings.",
+        ],
     ),
     (
         &["UnsupportedClassVersionError"],
-        "Мод или игра требуют более новую версию Java.",
+        [
+            "Мод или игра требуют более новую версию Java.",
+            "The mod or game needs a newer Java version.",
+        ],
     ),
     (
         &["DuplicateModsFoundException", "Duplicate mods found"],
-        "Один и тот же мод установлен дважды. Удалите лишний файл.",
+        [
+            "Один и тот же мод установлен дважды. Удалите лишний файл.",
+            "The same mod is installed twice. Remove the extra file.",
+        ],
     ),
     (
         &[
@@ -32,7 +44,10 @@ const CAUSES: [(&[&str], &str); 7] = [
             "incompatible with the game or each other",
             "Missing or unsupported mandatory dependencies",
         ],
-        "Моды несовместимы или не хватает зависимости.",
+        [
+            "Моды несовместимы или не хватает зависимости.",
+            "Mods are incompatible or a dependency is missing.",
+        ],
     ),
     (
         &[
@@ -40,7 +55,10 @@ const CAUSES: [(&[&str], &str); 7] = [
             "Mixin apply failed",
             "InvalidInjectionException",
         ],
-        "Один из модов не подходит к этой версии игры или конфликтует с другим.",
+        [
+            "Один из модов не подходит к этой версии игры или конфликтует с другим.",
+            "One of the mods doesn't fit this game version or conflicts with another.",
+        ],
     ),
     (
         &[
@@ -49,7 +67,10 @@ const CAUSES: [(&[&str], &str); 7] = [
             "Pixel format not accelerated",
             "does not appear to support OpenGL",
         ],
-        "Видеокарта или драйвер не поддерживают нужную версию OpenGL. Обновите драйвер.",
+        [
+            "Видеокарта или драйвер не поддерживают нужную версию OpenGL. Обновите драйвер.",
+            "Your GPU or driver doesn't support the required OpenGL version. Update the driver.",
+        ],
     ),
 ];
 
@@ -81,7 +102,7 @@ impl Watch {
                     .take_while(|c| c.is_ascii_alphanumeric() || "-_".contains(*c))
                     .collect();
                 if !name.is_empty() && self.cause.is_some() {
-                    self.detail = Some(format!("Мод: {name}"));
+                    self.detail = Some(trf!("Мод: {name}", "Mod: {name}"));
                 }
             }
         }
@@ -93,14 +114,25 @@ impl Watch {
     }
 
     pub fn report(&self, code: Option<i32>) -> String {
-        match (self.cause, &self.detail, &self.description) {
+        let cause = self
+            .cause
+            .map(|[ru, en]| if crate::i18n::english() { en } else { ru });
+        match (cause, &self.detail, &self.description) {
             (Some(cause), Some(detail), _) => format!("{cause}\n{detail}"),
             (Some(cause), None, _) => cause.to_string(),
-            (None, _, Some(description)) => format!("Ошибка игры: {description}"),
-            (None, _, None) if code.is_none() => {
-                "Процесс игры завершила система. Возможно, не хватило памяти.".to_string()
+            (None, _, Some(description)) => {
+                trf!("Ошибка игры: {description}", "Game error: {description}")
             }
-            _ => "Причину определить не удалось, подробности есть в логе.".to_string(),
+            (None, _, None) if code.is_none() => tr!(
+                "Процесс игры завершила система. Возможно, не хватило памяти.",
+                "The system killed the game process. It may have run out of memory."
+            )
+            .to_string(),
+            _ => tr!(
+                "Причину определить не удалось, подробности есть в логе.",
+                "The cause is unclear, see the log for details."
+            )
+            .to_string(),
         }
     }
 }

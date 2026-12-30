@@ -8,11 +8,11 @@ use crate::ui::style;
 
 pub(super) fn group<'a>(name: &'a str) -> Element<'a, Message> {
     frame(
-        "Новая группа",
+        tr!("Новая группа", "New group"),
         field(
-            "Название группы",
+            tr!("Название группы", "Group name"),
             input(
-                "Например, Креатив",
+                tr!("Например, Креатив", "For example, Creative"),
                 name,
                 Message::GroupName,
                 Message::SaveGroup,
@@ -20,7 +20,7 @@ pub(super) fn group<'a>(name: &'a str) -> Element<'a, Message> {
         ),
         buttons(
             None,
-            "Создать",
+            tr!("Создать", "Create"),
             (!name.trim().is_empty()).then_some(Message::SaveGroup),
         ),
     )
@@ -31,7 +31,7 @@ pub(super) fn server<'a>(app: &'a Tessera, address: &'a str, build: u64) -> Elem
     let selected = app.build(build).map(|b| b.name.clone());
     let body = column![
         field(
-            "Адрес сервера",
+            tr!("Адрес сервера", "Server address"),
             input(
                 "play.example.com",
                 address,
@@ -40,7 +40,7 @@ pub(super) fn server<'a>(app: &'a Tessera, address: &'a str, build: u64) -> Elem
             ),
         ),
         field(
-            "Запускать со сборкой",
+            tr!("Запускать со сборкой", "Launch with build"),
             pick_list(names, selected, Message::ServerBuild)
                 .width(Fill)
                 .text_size(12.0)
@@ -52,11 +52,11 @@ pub(super) fn server<'a>(app: &'a Tessera, address: &'a str, build: u64) -> Elem
     .spacing(12.0);
 
     frame(
-        "Новый сервер",
+        tr!("Новый сервер", "New server"),
         body.into(),
         buttons(
             None,
-            "Добавить",
+            tr!("Добавить", "Add"),
             (!address.is_empty()).then_some(Message::SaveServer),
         ),
     )

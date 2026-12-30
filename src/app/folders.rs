@@ -9,12 +9,19 @@ use crate::message::{Folder, Message};
 impl Tessera {
     pub(super) fn storage_ready(&mut self) -> bool {
         if self.moving {
-            self.notify("Дождитесь окончания переноса сборок");
+            self.notify(tr!(
+                "Дождитесь окончания переноса сборок",
+                "Wait until the builds are moved"
+            ));
             return false;
         }
         if !folders::builds_available() {
             let path = folders::builds();
-            self.notify(format!("Папка сборок недоступна: {}", path.display()));
+            self.notify(trf!(
+                "Папка сборок недоступна: {}",
+                "Builds folder is unavailable: {}",
+                path.display()
+            ));
             return false;
         }
         true
@@ -46,13 +53,19 @@ impl Tessera {
         }
         match std::fs::create_dir_all(&dir) {
             Ok(()) => self.open_target(&dir.to_string_lossy()),
-            Err(error) => self.notify(format!("Не удалось открыть папку: {error}")),
+            Err(error) => self.notify(trf!(
+                "Не удалось открыть папку: {error}",
+                "Couldn't open the folder: {error}"
+            )),
         }
     }
 
     pub(super) fn choose_folder(&mut self, folder: Folder) -> Task<Message> {
         if self.busy() {
-            self.notify("Дождитесь окончания игры, установки или переноса");
+            self.notify(tr!(
+                "Дождитесь окончания игры, установки или переноса",
+                "Wait for the game, installation or move to finish"
+            ));
             return Task::none();
         }
         Task::perform(dialog::pick_folder(), move |result| {
@@ -81,7 +94,10 @@ impl Tessera {
         chosen: Option<PathBuf>,
     ) -> Task<Message> {
         if self.busy() {
-            self.notify("Дождитесь окончания игры, установки или переноса");
+            self.notify(tr!(
+                "Дождитесь окончания игры, установки или переноса",
+                "Wait for the game, installation or move to finish"
+            ));
             return Task::none();
         }
         match folder {
@@ -119,7 +135,10 @@ impl Tessera {
             return Task::none();
         }
         if !folders::builds_available() {
-            self.notify("Сначала подключите прежнюю папку сборок");
+            self.notify(tr!(
+                "Сначала подключите прежнюю папку сборок",
+                "Reconnect the previous builds folder first"
+            ));
             return Task::none();
         }
         let names: Vec<String> = self
@@ -149,7 +168,7 @@ impl Tessera {
             Ok(leftovers) => {
                 self.library.folders.builds = chosen;
                 self.apply_folders();
-                self.notify("Сборки перенесены");
+                self.notify(tr!("Сборки перенесены", "Builds moved"));
                 Task::perform(
                     async move {
                         for path in leftovers {

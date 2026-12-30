@@ -1,15 +1,17 @@
-use iced::widget::{button, column, container, row, text};
+use std::fmt;
+
+use iced::widget::{button, column, container, pick_list, row, text};
 use iced::{Center, Color, Element, Fill};
 
 use crate::app::Tessera;
 use crate::backend::folders;
 use crate::message::{Folder, Message};
-use crate::model::Account;
+use crate::model::{Account, Language};
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
 use crate::ui::style;
-use crate::ui::widgets::head;
 use crate::ui::widgets::scroll;
+use crate::ui::widgets::{head, switch};
 
 fn section<'a>(title: &'a str, body: Element<'a, Message>) -> Element<'a, Message> {
     container(column![text(title).size(13.0).font(SEMIBOLD), body].spacing(12.0))
@@ -50,29 +52,39 @@ fn account_row<'a>(app: &'a Tessera, account: &'a Account) -> Element<'a, Messag
     .spacing(12.0)
     .align_y(Center);
     line = line.push(if active {
-        Element::from(text("Активный").size(11.0).color(PRIMARY))
+        Element::from(text(tr!("Активный", "Active")).size(11.0).color(PRIMARY))
     } else {
         action(
-            "Выбрать",
+            tr!("Выбрать", "Select"),
             Some(Message::SwitchAccount(account.uuid.clone())),
         )
     });
-    line.push(small("Выйти", Message::SignOut(account.uuid.clone())))
-        .into()
+    line.push(small(
+        tr!("Выйти", "Sign out"),
+        Message::SignOut(account.uuid.clone()),
+    ))
+    .into()
 }
 
 fn accounts(app: &Tessera) -> Element<'_, Message> {
     let mut list = column![].spacing(10.0);
     if app.library.accounts.is_empty() {
-        list = list.push(text("Вход не выполнен.").size(12.0).color(TEXT_SECONDARY));
+        list = list.push(
+            text(tr!("Вход не выполнен.", "Not signed in."))
+                .size(12.0)
+                .color(TEXT_SECONDARY),
+        );
     }
     for account in &app.library.accounts {
         list = list.push(account_row(app, account));
     }
     let (label, message) = if app.library.accounts.is_empty() {
-        ("Войти через Microsoft", Message::Account)
+        (
+            tr!("Войти через Microsoft", "Sign in with Microsoft"),
+            Message::Account,
+        )
     } else {
-        ("Добавить аккаунт", Message::AddAccount)
+        (tr!("Добавить аккаунт", "Add account"), Message::AddAccount)
     };
     list.push(action(label, Some(message))).into()
 }
@@ -91,16 +103,19 @@ fn folder_row<'a>(
         ]
         .spacing(2.0)
         .width(Fill),
-        small("Открыть", Message::OpenLocation(folder)),
+        small(tr!("Открыть", "Open"), Message::OpenLocation(folder)),
     ]
     .spacing(6.0)
     .align_y(Center);
     if custom && !locked {
-        line = line.push(small("Сбросить", Message::ResetFolder(folder)));
+        line = line.push(small(
+            tr!("Сбросить", "Reset"),
+            Message::ResetFolder(folder),
+        ));
     }
     if folder != Folder::Data {
         line = line.push(action(
-            "Изменить",
+            tr!("Изменить", "Change"),
             (!locked).then_some(Message::ChooseFolder(folder)),
         ));
     }
@@ -110,34 +125,34 @@ fn folder_row<'a>(
 fn storage(app: &Tessera) -> Element<'_, Message> {
     let chosen = &app.library.folders;
     let shown = |path: std::path::PathBuf| path.display().to_string();
-    let logs = chosen
-        .logs
-        .clone()
-        .map_or("В папке каждой сборки".to_string(), shown);
+    let logs = chosen.logs.clone().map_or(
+        tr!("В папке каждой сборки", "Inside each build folder").to_string(),
+        shown,
+    );
     let mut list = column![
         folder_row(
-            "Сборки",
+            tr!("Сборки", "Builds"),
             shown(folders::builds()),
             Folder::Builds,
             chosen.builds.is_some(),
             app.moving,
         ),
         folder_row(
-            "Кэш: Java и значки",
+            tr!("Кэш: Java и значки", "Cache: Java and icons"),
             shown(folders::cache()),
             Folder::Cache,
             chosen.cache.is_some(),
             app.moving,
         ),
         folder_row(
-            "Логи запуска",
+            tr!("Логи запуска", "Launch logs"),
             logs,
             Folder::Logs,
             chosen.logs.is_some(),
             app.moving,
         ),
         folder_row(
-            "Настройки лаунчера",
+            tr!("Настройки лаунчера", "Launcher settings"),
             shown(folders::default_builds()),
             Folder::Data,
             false,
@@ -147,19 +162,134 @@ fn storage(app: &Tessera) -> Element<'_, Message> {
     .spacing(12.0);
     if app.moving {
         list = list.push(
-            text("Переносим сборки, не закрывайте лаунчер…")
-                .size(11.0)
-                .color(WARN),
+            text(tr!(
+                "Переносим сборки, не закрывайте лаунчер…",
+                "Moving builds, don't close the launcher…"
+            ))
+            .size(11.0)
+            .color(WARN),
         );
     }
     list.into()
 }
 
+const EVERY: [Every; 5] = [Every(0), Every(15), Every(30), Every(60), Every(300)];
+const TIMEOUTS: [Timeout; 4] = [Timeout(1), Timeout(3), Timeout(5), Timeout(10)];
+const LANGUAGES: [Tongue; 3] = [
+    Tongue(Language::System),
+    Tongue(Language::Russian),
+    Tongue(Language::English),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Tongue(Language);
+
+impl fmt::Display for Tongue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.0 {
+            Language::System => tr!("Как в системе", "System"),
+            Language::Russian => "Русский",
+            Language::English => "English",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Every(u16);
+
+impl fmt::Display for Every {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            0 => f.write_str(tr!("Только при открытии", "Only on opening")),
+            seconds if seconds < 60 => f.write_str(&trf!("{seconds} с", "{seconds} s")),
+            seconds => f.write_str(&trf!("{} мин", "{} min", seconds / 60)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Timeout(u8);
+
+impl fmt::Display for Timeout {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&trf!("{} с", "{} s", self.0))
+    }
+}
+
+fn setting<'a>(label: &'a str, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    row![text(label).size(12.0).width(Fill), control.into()]
+        .spacing(10.0)
+        .align_y(Center)
+        .into()
+}
+
+fn choice<'a, T>(
+    options: &'a [T],
+    selected: T,
+    on_select: impl Fn(T) -> Message + 'a,
+) -> Element<'a, Message>
+where
+    T: ToString + PartialEq + Clone + 'a,
+{
+    pick_list(options, Some(selected), on_select)
+        .width(190.0)
+        .text_size(11.5)
+        .padding([7.0, 10.0])
+        .style(style::select)
+        .menu_style(style::options)
+        .into()
+}
+
+fn toggle<'a>(shown: bool, pinned: bool) -> Element<'a, Message> {
+    let position = if shown { 1.0 } else { 0.0 };
+    switch(position, 36.0, 20.0, Message::ToggleSection(pinned))
+}
+
+fn interface(app: &Tessera) -> Element<'_, Message> {
+    setting(
+        tr!("Язык", "Language"),
+        choice(&LANGUAGES, Tongue(app.library.prefs.language), |t| {
+            Message::SetLanguage(t.0)
+        }),
+    )
+}
+
+fn servers(app: &Tessera) -> Element<'_, Message> {
+    let prefs = app.library.prefs;
+    column![
+        setting(
+            tr!("Как часто проверять пинг", "Ping interval"),
+            choice(&EVERY, Every(prefs.ping_every), |e| Message::PingEvery(e.0)),
+        ),
+        setting(
+            tr!("Сколько ждать ответа", "Ping timeout"),
+            choice(&TIMEOUTS, Timeout(prefs.ping_timeout), |t| {
+                Message::PingTimeout(t.0)
+            }),
+        ),
+        setting(
+            tr!("Показывать закреплённые", "Show pinned"),
+            toggle(prefs.show_pinned, true),
+        ),
+        setting(
+            tr!("Показывать недавние", "Show recent"),
+            toggle(prefs.show_recent, false),
+        ),
+    ]
+    .spacing(12.0)
+    .into()
+}
+
 pub fn view(app: &Tessera) -> Element<'_, Message> {
     let content = column![
-        text("Настройки").size(18.0).font(BOLD),
-        section("Аккаунты Microsoft", accounts(app)),
-        section("Папки", storage(app)),
+        text(tr!("Настройки", "Settings")).size(18.0).font(BOLD),
+        section(
+            tr!("Аккаунты Microsoft", "Microsoft accounts"),
+            accounts(app)
+        ),
+        section(tr!("Интерфейс", "Interface"), interface(app)),
+        section(tr!("Серверы", "Servers"), servers(app)),
+        section(tr!("Папки", "Folders"), storage(app)),
     ]
     .spacing(12.0)
     .max_width(720.0);

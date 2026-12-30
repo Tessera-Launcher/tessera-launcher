@@ -103,5 +103,10 @@ async fn get<T: serde::de::DeserializeOwned>(
     let body = net::bytes(client.get(url))
         .await
         .map_err(|e| format!("Modrinth: {e}"))?;
-    serde_json::from_slice(&body).map_err(|e| format!("Modrinth прислал непонятный ответ: {e}"))
+    serde_json::from_slice(&body).map_err(|e| {
+        trf!(
+            "Modrinth прислал непонятный ответ: {e}",
+            "Modrinth sent an unreadable reply: {e}"
+        )
+    })
 }

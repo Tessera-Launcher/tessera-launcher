@@ -57,7 +57,10 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         .filter(|(id, _, _)| *id == build.id)
         .count();
     let mut head = row![
-        title("Модули активной сборки", "SNAPSHOT"),
+        title(
+            tr!("Модули активной сборки", "Active build modules"),
+            "SNAPSHOT"
+        ),
         Space::new().width(Fill),
     ]
     .spacing(8.0)
@@ -67,7 +70,9 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             button(
                 row![
                     crate::ui::widgets::icon(icons::CLOCK, 11.0, WARN),
-                    text(format!("Обновить · {updates}")).size(10.5).font(MONO),
+                    text(trf!("Обновить · {updates}", "Update · {updates}"))
+                        .size(10.5)
+                        .font(MONO),
                 ]
                 .spacing(6.0)
                 .align_y(Center),
@@ -82,17 +87,27 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .on_press(Message::UpdateAll),
         );
     }
-    head = head.push(link("Все моды →", Message::BuildTab(Tab::Content)));
+    head = head.push(link(
+        tr!("Все моды →", "All mods →"),
+        Message::BuildTab(Tab::Content),
+    ));
 
     let body: Element<'a, Message> = if !build.mods.iter().any(|m| m.kind == Kind::Mod) {
         column![
-            text("В этой сборке пока нет модов.")
-                .size(11.5)
-                .color(TEXT_MUTED),
-            button(labelled(icons::PLUS, "Открыть контент", TEXT))
-                .padding([7.0, 11.0])
-                .style(style::filled(BADGE, TEXT))
-                .on_press(Message::BuildTab(Tab::Content)),
+            text(tr!(
+                "В этой сборке пока нет модов.",
+                "This build has no mods yet."
+            ))
+            .size(11.5)
+            .color(TEXT_MUTED),
+            button(labelled(
+                icons::PLUS,
+                tr!("Открыть контент", "Open content"),
+                TEXT
+            ))
+            .padding([7.0, 11.0])
+            .style(style::filled(BADGE, TEXT))
+            .on_press(Message::BuildTab(Tab::Content)),
         ]
         .spacing(10.0)
         .into()
@@ -113,9 +128,9 @@ fn module_row<'a>(
     item: &'a InstalledMod,
 ) -> Element<'a, Message> {
     let version = if crate::backend::files::is_local(&item.slug) {
-        "локальный файл"
+        tr!("локальный файл", "local file")
     } else if item.version.is_empty() {
-        "версия подберётся при запуске"
+        tr!("версия подберётся при запуске", "version chosen at launch")
     } else {
         &item.version
     };
@@ -169,10 +184,10 @@ fn module_row<'a>(
 
 fn quick_server(app: &Tessera) -> Element<'_, Message> {
     let head = row![
-        title("Быстрый сервер", "PINNED"),
+        title(tr!("Быстрый сервер", "Quick server"), "PINNED"),
         Space::new().width(Fill),
         link(
-            "Все серверы →",
+            tr!("Все серверы →", "All servers →"),
             if app.servers_open {
                 Message::Escape
             } else {
@@ -185,7 +200,7 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
     let servers = &app.library.servers;
     let server: Option<&Server> = servers.iter().find(|s| s.pinned).or(servers.first());
     let body: Element<'_, Message> = match server {
-        None => text("Серверов пока нет.")
+        None => text(tr!("Серверов пока нет.", "No servers yet."))
             .size(11.5)
             .color(TEXT_MUTED)
             .into(),
@@ -196,7 +211,7 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
                 .unwrap_or_default();
             match app.online.get(&server.address) {
                 Some(Some(status)) => note.push_str(&format!(" · {}", status.label())),
-                Some(None) => note.push_str(" · не отвечает"),
+                Some(None) => note.push_str(tr!(" · не отвечает", " · not responding")),
                 None => {}
             }
             let letter = server
@@ -217,7 +232,7 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
                     ]
                     .spacing(2.0)
                     .width(Fill),
-                    button(text("Войти").size(10.5).font(MEDIUM))
+                    button(text(tr!("Войти", "Join")).size(10.5).font(MEDIUM))
                         .padding([4.0, 9.0])
                         .style(style::ghost(PRIMARY))
                         .on_press(Message::Join(server.address.clone())),
@@ -238,9 +253,12 @@ fn activity(app: &Tessera) -> Element<'_, Message> {
     let mut list = column![].spacing(7.0);
     if app.library.activity.is_empty() {
         list = list.push(
-            text("Здесь появятся запуски и изменения модов.")
-                .size(11.0)
-                .color(TEXT_MUTED),
+            text(tr!(
+                "Здесь появятся запуски и изменения модов.",
+                "Launches and mod changes will show up here."
+            ))
+            .size(11.0)
+            .color(TEXT_MUTED),
         );
     }
     for entry in app.library.activity.iter().rev() {
@@ -251,7 +269,9 @@ fn activity(app: &Tessera) -> Element<'_, Message> {
                     .font(MONO)
                     .color(TEXT_MUTED)
                     .width(34.0),
-                text(&entry.text).size(11.0).color(TEXT_SECONDARY),
+                text(crate::i18n::word(&entry.text))
+                    .size(11.0)
+                    .color(TEXT_SECONDARY),
                 text(&entry.subject)
                     .size(11.0)
                     .font(SEMIBOLD)
@@ -262,7 +282,7 @@ fn activity(app: &Tessera) -> Element<'_, Message> {
         );
     }
     panel(
-        title("Недавние действия", "LOG"),
+        title(tr!("Недавние действия", "Recent activity"), "LOG"),
         scroll(list).width(Fill).height(Fill).into(),
     )
     .height(Fill)

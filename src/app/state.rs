@@ -38,13 +38,16 @@ impl Form {
                     .all(|c| c.is_ascii_alphanumeric() || ".-+_".contains(c))
         };
         if self.name.trim().is_empty() {
-            Some("Введите название")
+            Some(tr!("Введите название", "Enter a name"))
         } else if self.id.is_some() {
             None
         } else if !plain(&self.mc) {
-            Some("Укажите версию Minecraft")
+            Some(tr!(
+                "Укажите версию Minecraft",
+                "Choose a Minecraft version"
+            ))
         } else if self.loader != Loader::Vanilla && !plain(&self.loader_version) {
-            Some("Укажите версию загрузчика")
+            Some(tr!("Укажите версию загрузчика", "Choose a loader version"))
         } else {
             None
         }

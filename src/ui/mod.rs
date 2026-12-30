@@ -77,9 +77,18 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
     if !app.notifications_open {
         return nothing();
     }
-    let mut list = column![text("Уведомления").size(12.0).font(SEMIBOLD)].spacing(10.0);
+    let mut list = column![
+        text(tr!("Уведомления", "Notifications"))
+            .size(12.0)
+            .font(SEMIBOLD)
+    ]
+    .spacing(10.0);
     if app.notifications.is_empty() {
-        list = list.push(text("Пока ничего нет.").size(11.5).color(TEXT_MUTED));
+        list = list.push(
+            text(tr!("Пока ничего нет.", "Nothing here yet."))
+                .size(11.5)
+                .color(TEXT_MUTED),
+        );
     }
     for item in app.notifications.iter().rev().take(20) {
         list = list

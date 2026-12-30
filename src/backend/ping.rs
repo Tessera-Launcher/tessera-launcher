@@ -4,7 +4,6 @@ use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-const TIMEOUT: Duration = Duration::from_secs(3);
 const LIMIT: usize = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -46,13 +45,13 @@ pub fn split_address(address: &str) -> (&str, u16) {
     }
 }
 
-pub async fn status(address: String) -> Option<Status> {
+pub async fn status(address: String, timeout: Duration) -> Option<Status> {
     let (host, port) = split_address(&address);
     let started = Instant::now();
     let connect = TcpStream::connect((host, port));
-    let mut stream = tokio::time::timeout(TIMEOUT, connect).await.ok()?.ok()?;
+    let mut stream = tokio::time::timeout(timeout, connect).await.ok()?.ok()?;
     let ms = u32::try_from(started.elapsed().as_millis()).ok()?;
-    let players = tokio::time::timeout(TIMEOUT, ask(&mut stream, host, port))
+    let players = tokio::time::timeout(timeout, ask(&mut stream, host, port))
         .await
         .ok()
         .flatten();
@@ -155,7 +154,9 @@ mod tests {
             packet.extend(body);
             socket.write_all(&packet).await.unwrap();
         });
-        let status = status(format!("127.0.0.1:{port}")).await.unwrap();
+        let status = status(format!("127.0.0.1:{port}"), Duration::from_secs(3))
+            .await
+            .unwrap();
         assert_eq!(status.players, Some((12, 100)));
     }
 }

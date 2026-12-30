@@ -36,18 +36,33 @@ fn link(source: &Path, target: &Path) -> io::Result<()> {
 }
 
 fn check(from: &Path, to: &Path, names: &[String]) -> Result<(), String> {
-    fs::create_dir_all(to).map_err(|e| format!("Не удалось создать папку: {e}"))?;
-    let target = to
-        .canonicalize()
-        .map_err(|e| format!("Не удалось открыть папку: {e}"))?;
+    fs::create_dir_all(to).map_err(|e| {
+        trf!(
+            "Не удалось создать папку: {e}",
+            "Couldn't create the folder: {e}"
+        )
+    })?;
+    let target = to.canonicalize().map_err(|e| {
+        trf!(
+            "Не удалось открыть папку: {e}",
+            "Couldn't open the folder: {e}"
+        )
+    })?;
     for name in names {
         if let Ok(source) = from.join(name).canonicalize()
             && target.starts_with(&source)
         {
-            return Err("Нельзя переносить сборки внутрь самой сборки".into());
+            return Err(tr!(
+                "Нельзя переносить сборки внутрь самой сборки",
+                "Builds can't be moved inside a build"
+            )
+            .into());
         }
         if from.join(name).exists() && to.join(name).exists() {
-            return Err(format!("В выбранной папке уже есть {name}"));
+            return Err(trf!(
+                "В выбранной папке уже есть {name}",
+                "The chosen folder already has {name}"
+            ));
         }
     }
     Ok(())
@@ -81,7 +96,10 @@ pub fn relocate(from: &Path, to: &Path, names: &[String]) -> Result<Vec<PathBuf>
         steps.push(Step::Copied(source.clone(), target.clone()));
         if let Err(error) = copy_tree(&source, &target) {
             undo(steps);
-            return Err(format!("Не удалось перенести {name}: {error}"));
+            return Err(trf!(
+                "Не удалось перенести {name}: {error}",
+                "Couldn't move {name}: {error}"
+            ));
         }
     }
     Ok(steps

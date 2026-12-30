@@ -34,8 +34,9 @@ impl Tessera {
         let found = match files::scan(&dir, kind.extension()) {
             Ok(found) => found,
             Err(error) => {
-                self.notify(format!(
+                self.notify(trf!(
                     "Не удалось прочитать папку {}: {error}",
+                    "Couldn't read the {} folder: {error}",
                     kind.folder()
                 ));
                 return Task::none();
@@ -165,7 +166,10 @@ impl Tessera {
             return Task::none();
         };
         if found.loader == Loader::Vanilla && wanted.iter().any(|w| w.0.needs_loader()) {
-            self.notify("Для модов и шейдеров нужна сборка на Fabric или NeoForge");
+            self.notify(tr!(
+                "Для модов и шейдеров нужна сборка на Fabric или NeoForge",
+                "Mods and shaders need a Fabric or NeoForge build"
+            ));
             return Task::none();
         }
         let present = found
@@ -239,7 +243,7 @@ impl Tessera {
             }
         }
         if let Err(error) = files::apply_datapacks(build) {
-            errors.push(format!("Датапаки: {error}"));
+            errors.push(trf!("Датапаки: {error}", "Datapacks: {error}"));
         }
         for error in errors {
             self.notify(error);
@@ -263,7 +267,10 @@ impl Tessera {
             return Task::none();
         };
         if self.is_running(id) {
-            self.notify("Нельзя менять моды, пока игра запущена");
+            self.notify(tr!(
+                "Нельзя менять моды, пока игра запущена",
+                "Mods can't be changed while the game is running"
+            ));
             return Task::none();
         }
         let wanted: Vec<(Kind, String)> = self
@@ -281,7 +288,10 @@ impl Tessera {
     pub(super) fn on_install(&mut self, kind: Kind, slug: String) -> Task<Message> {
         if let Some(id) = self.current {
             if self.is_running(id) {
-                self.notify("Нельзя менять моды, пока игра запущена");
+                self.notify(tr!(
+                    "Нельзя менять моды, пока игра запущена",
+                    "Mods can't be changed while the game is running"
+                ));
             } else {
                 return self.install(id, vec![(kind, slug)]);
             }
@@ -298,10 +308,9 @@ impl Tessera {
         for (kind, slug) in &requested {
             self.installing.remove(&(build, *kind, slug.clone()));
         }
-        let launching = self
-            .run
-            .as_ref()
-            .is_some_and(|r| r.request.build == build && r.stage == "Загрузка модов");
+        let launching = self.run.as_ref().is_some_and(|r| {
+            r.request.build == build && r.stage == tr!("Загрузка модов", "Downloading mods")
+        });
         match result {
             Ok(mods) => {
                 let added: Vec<String> = mods
@@ -320,7 +329,10 @@ impl Tessera {
                 if launching {
                     self.run = None;
                 }
-                self.notify(format!("Не удалось установить. {error}"));
+                self.notify(trf!(
+                    "Не удалось установить. {error}",
+                    "Installation failed. {error}"
+                ));
             }
         }
         Task::none()
@@ -341,7 +353,10 @@ impl Tessera {
             return Task::none();
         };
         if self.is_running(id) {
-            self.notify("Нельзя менять моды, пока игра запущена");
+            self.notify(tr!(
+                "Нельзя менять моды, пока игра запущена",
+                "Mods can't be changed while the game is running"
+            ));
             return Task::none();
         }
         let mut failure = None;
@@ -359,7 +374,10 @@ impl Tessera {
             }
         }
         match failure {
-            Some(error) => self.notify(format!("Не удалось переключить: {error}")),
+            Some(error) => self.notify(trf!(
+                "Не удалось переключить: {error}",
+                "Couldn't toggle: {error}"
+            )),
             None => self.save(),
         }
         Task::none()
@@ -370,7 +388,10 @@ impl Tessera {
             return Task::none();
         };
         if self.is_running(id) || self.is_installing(id) {
-            self.notify("Нельзя удалять во время игры или установки");
+            self.notify(tr!(
+                "Нельзя удалять во время игры или установки",
+                "Can't delete while playing or installing"
+            ));
             return Task::none();
         }
         let Some(item) = self.item(id, kind, &slug).cloned() else {
@@ -379,7 +400,10 @@ impl Tessera {
         if let Some(file) = &item.file
             && let Err(error) = files::remove_content(id, kind, file)
         {
-            self.notify(format!("Не удалось удалить {file}: {error}"));
+            self.notify(trf!(
+                "Не удалось удалить {file}: {error}",
+                "Couldn't delete {file}: {error}"
+            ));
             return Task::none();
         }
         if let Some(build) = self.build_mut(id) {

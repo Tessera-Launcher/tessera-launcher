@@ -22,8 +22,12 @@ pub async fn locate(hashes: Vec<String>) -> Result<HashMap<String, Located>, Str
     let body = net::bytes(request)
         .await
         .map_err(|e| format!("Modrinth: {e}"))?;
-    let versions: HashMap<String, Version> = serde_json::from_slice(&body)
-        .map_err(|e| format!("Modrinth прислал непонятный ответ: {e}"))?;
+    let versions: HashMap<String, Version> = serde_json::from_slice(&body).map_err(|e| {
+        trf!(
+            "Modrinth прислал непонятный ответ: {e}",
+            "Modrinth sent an unreadable reply: {e}"
+        )
+    })?;
     Ok(versions
         .into_iter()
         .filter_map(|(hash, version)| {

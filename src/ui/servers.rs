@@ -15,7 +15,10 @@ const ROW_HEIGHT: f32 = 38.0;
 
 pub fn view(app: &Tessera, shown: f32) -> Element<'_, Message> {
     let header = row![
-        text("Серверы").size(11.5).font(SEMIBOLD).width(Fill),
+        text(tr!("Серверы", "Servers"))
+            .size(11.5)
+            .font(SEMIBOLD)
+            .width(Fill),
         icon_button(icons::PLUS, 24.0, Message::NewServer),
         icon_button(icons::X, 24.0, Message::ToggleServers),
     ]
@@ -26,15 +29,33 @@ pub fn view(app: &Tessera, shown: f32) -> Element<'_, Message> {
     let mut list = column![header].spacing(4.0).padding([8.0, 8.0]);
     if app.library.servers.is_empty() {
         list = list.push(
-            container(text("Серверов пока нет.").size(11.0).color(TEXT_MUTED)).padding([8.0, 6.0]),
+            container(
+                text(tr!("Серверов пока нет.", "No servers yet."))
+                    .size(11.0)
+                    .color(TEXT_MUTED),
+            )
+            .padding([8.0, 6.0]),
         );
     }
-    for (title, pinned) in [("ЗАКРЕПЛЁННЫЕ", true), ("НЕДАВНИЕ", false)] {
+    for (title, pinned) in [
+        (tr!("ЗАКРЕПЛЁННЫЕ", "PINNED"), true),
+        (tr!("НЕДАВНИЕ", "RECENT"), false),
+    ] {
         let mut group =
             column![container(text(title).size(10.5).color(TEXT_MUTED)).padding([8.0, 6.0])]
                 .spacing(2.0);
         let mut any = false;
-        for server in app.library.servers.iter().filter(|s| s.pinned == pinned) {
+        let visible = if pinned {
+            app.library.prefs.show_pinned
+        } else {
+            app.library.prefs.show_recent
+        };
+        for server in app
+            .library
+            .servers
+            .iter()
+            .filter(|s| visible && s.pinned == pinned)
+        {
             group = group.push(server_row(app, server));
             any = true;
         }
@@ -123,14 +144,16 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
     let side: Element<'a, Message> = if hovered {
         row![
             play_button(&server.address),
+            pin_button(server),
             icon_button(
                 icons::X,
-                22.0,
+                20.0,
                 Message::RemoveServer(server.address.clone()),
             ),
         ]
-        .spacing(2.0)
-        .padding(iced::padding::right(4.0))
+        .spacing(1.0)
+        .align_y(Center)
+        .padding(iced::padding::right(3.0))
         .into()
     } else {
         let dot = container(Space::new())
@@ -154,12 +177,12 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
 fn details(app: &Tessera, server: &Server, ping: Option<Option<Status>>) -> String {
     let delay = match ping {
         Some(Some(status)) => format!("{} ms", status.ms),
-        Some(None) => "офлайн".into(),
+        Some(None) => tr!("офлайн", "offline").into(),
         None => "…".into(),
     };
     match app.build(server.build) {
         Some(build) => format!("{delay} · {}", build.name),
-        None => format!("{delay} · нет сборки"),
+        None => trf!("{delay} · нет сборки", "{delay} · no build"),
     }
 }
 
@@ -174,5 +197,20 @@ fn play_button<'a>(address: &str) -> Element<'a, Message> {
     .padding(0)
     .style(style::primary)
     .on_press(Message::Join(address.to_string()))
+    .into()
+}
+
+fn pin_button<'a>(server: &Server) -> Element<'a, Message> {
+    let color = if server.pinned { TEXT } else { TEXT_MUTED };
+    button(
+        container(icon(icons::PIN, 10.0, color))
+            .center_x(Fill)
+            .center_y(Fill),
+    )
+    .width(20.0)
+    .height(20.0)
+    .padding(0)
+    .style(style::ghost(color))
+    .on_press(Message::TogglePin(server.address.clone()))
     .into()
 }

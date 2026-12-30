@@ -18,9 +18,9 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let play: Element<'a, Message> = match &app.run {
         Some(run) if run.request.build == build.id => {
             let label = if run.pid.is_some() {
-                labelled(icons::STOP, "Остановить", PRIMARY_INK)
+                labelled(icons::STOP, tr!("Остановить", "Stop"), PRIMARY_INK)
             } else {
-                labelled(icons::X, "Отменить", PRIMARY_INK)
+                labelled(icons::X, tr!("Отменить", "Cancel"), PRIMARY_INK)
             };
             button(container(label).center_x(Fill))
                 .width(108.0)
@@ -29,12 +29,14 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                 .on_press_maybe((!run.stopping || run.pid.is_some()).then_some(Message::Stop))
                 .into()
         }
-        _ => button(container(labelled(icons::PLAY, "Играть", PRIMARY_INK)).center_x(Fill))
-            .width(92.0)
-            .padding([9.0, 0.0])
-            .style(style::primary)
-            .on_press(Message::Play(build.id))
-            .into(),
+        _ => button(
+            container(labelled(icons::PLAY, tr!("Играть", "Play"), PRIMARY_INK)).center_x(Fill),
+        )
+        .width(92.0)
+        .padding([9.0, 0.0])
+        .style(style::primary)
+        .on_press(Message::Play(build.id))
+        .into(),
     };
 
     let header = row![
@@ -62,10 +64,15 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     .align_y(Center);
 
     let tabs = row![
-        tab(app, Tab::Overview, "Обзор", None),
-        tab(app, Tab::Content, "Контент", Some(build.mods.len())),
-        tab(app, Tab::Runtime, "Среда и JVM", None),
-        tab(app, Tab::Logs, "Логи", None),
+        tab(app, Tab::Overview, tr!("Обзор", "Overview"), None),
+        tab(
+            app,
+            Tab::Content,
+            tr!("Контент", "Content"),
+            Some(build.mods.len())
+        ),
+        tab(app, Tab::Runtime, tr!("Среда и JVM", "Java & JVM"), None),
+        tab(app, Tab::Logs, tr!("Логи", "Logs"), None),
     ]
     .spacing(18.0);
 
@@ -220,11 +227,14 @@ fn runtime<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let edit = |label| Some((label, Message::EditBuild(build.id)));
     let major = java::required(&build.mc);
     let source = if app.java.system.contains_key(&major) {
-        "Найдена на этом компьютере"
+        tr!("Найдена на этом компьютере", "Found on this computer")
     } else if app.java.managed.contains(&major) {
-        "Установлена лаунчером"
+        tr!("Установлена лаунчером", "Installed by the launcher")
     } else {
-        "Не найдена, скачается при запуске (Temurin)"
+        tr!(
+            "Не найдена, скачается при запуске (Temurin)",
+            "Not found, will download at launch (Temurin)"
+        )
     };
     column![
         row![
@@ -233,33 +243,40 @@ fn runtime<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                 "AUTO",
                 format!("Java {major} ({})", build.gc.label()),
                 source.into(),
-                edit("Изменить Java"),
+                edit(tr!("Изменить Java", "Change Java")),
             ),
             env_card(
-                "Выделенная память",
+                tr!("Выделенная память", "Allocated memory"),
                 "XMX",
                 format!("{} GB Xmx / 512 MB Xms", app.memory.clamp(build.memory_gb)),
                 match app.memory.total {
-                    Some(total) => format!("В компьютере {total} GB памяти"),
-                    None => "Меняется в настройках сборки".into(),
+                    Some(total) => trf!(
+                        "В компьютере {total} GB памяти",
+                        "This computer has {total} GB of memory"
+                    ),
+                    None => tr!("Меняется в настройках сборки", "Set in the build settings").into(),
                 },
-                edit("Настроить память"),
+                edit(tr!("Настроить память", "Adjust memory")),
             ),
         ]
         .spacing(12.0),
         row![
             env_card(
-                "Аргументы JVM",
+                tr!("Аргументы JVM", "JVM arguments"),
                 "FLAGS",
                 flags.join(" "),
-                "Пресет: Стандарт".into(),
+                tr!("Пресет: Стандарт", "Preset: Default").into(),
                 None,
             ),
             env_card(
-                "Окно игры",
+                tr!("Окно игры", "Game window"),
                 "DISPLAY",
-                "По настройкам Minecraft".into(),
-                "Лаунчер не меняет размер и режим окна".into(),
+                tr!("По настройкам Minecraft", "Follows Minecraft settings").into(),
+                tr!(
+                    "Лаунчер не меняет размер и режим окна",
+                    "The launcher doesn't change window size or mode"
+                )
+                .into(),
                 None,
             ),
         ]
@@ -275,7 +292,9 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     for entry in app.logs.get(&build.id).into_iter().flatten() {
         all.push_str(entry);
         all.push('\n');
-        let color = if entry.starts_with("[Tessera] Игра запущена") {
+        let color = if entry.starts_with("[Tessera] Игра запущена")
+            || entry.starts_with("[Tessera] Game started")
+        {
             PRIMARY
         } else {
             TEXT_SECONDARY
@@ -285,20 +304,27 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let empty = all.is_empty();
     if empty {
         list = list.push(
-            text("Запустите игру, и здесь появится её вывод.")
-                .size(10.5)
-                .font(MONO)
-                .color(TEXT_MUTED),
+            text(tr!(
+                "Запустите игру, и здесь появится её вывод.",
+                "Start the game and its output will appear here."
+            ))
+            .size(10.5)
+            .font(MONO)
+            .color(TEXT_MUTED),
         );
     }
 
     let mut content = column![scroll(list).width(Fill).height(Fill).anchor_bottom()].spacing(8.0);
     if !empty {
         content = content.push(
-            button(labelled(icons::COPY, "Скопировать лог", TEXT))
-                .padding([6.0, 10.0])
-                .style(style::filled(CARD, TEXT))
-                .on_press(Message::Copy(all)),
+            button(labelled(
+                icons::COPY,
+                tr!("Скопировать лог", "Copy log"),
+                TEXT,
+            ))
+            .padding([6.0, 10.0])
+            .style(style::filled(CARD, TEXT))
+            .on_press(Message::Copy(all)),
         );
     }
     container(content)

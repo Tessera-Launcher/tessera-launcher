@@ -9,6 +9,7 @@ mod journal;
 mod launch;
 mod navigation;
 mod options;
+mod prefs;
 mod releases;
 mod servers;
 mod session;
@@ -103,6 +104,7 @@ impl Tessera {
         let current = library.tabs().first().map(|b| b.id);
         crate::backend::folders::set(library.folders.clone());
         let active_account = library.active_account.clone();
+        crate::i18n::apply(library.prefs.language);
         let client_id = account::resolve_client_id();
 
         let mut app = Self {
@@ -236,7 +238,13 @@ impl Tessera {
         } else {
             Subscription::none()
         };
-        Subscription::batch([window_events, escape, tick, frames, release, drag])
+        let every = self.library.prefs.ping_every;
+        let pings = if every > 0 && !self.library.servers.is_empty() {
+            iced::time::every(Duration::from_secs(every.into())).map(|_| Message::PingDue)
+        } else {
+            Subscription::none()
+        };
+        Subscription::batch([window_events, escape, tick, frames, release, drag, pings])
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {

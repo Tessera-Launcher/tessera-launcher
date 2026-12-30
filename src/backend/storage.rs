@@ -20,12 +20,14 @@ pub fn load() -> (Library, Option<String>) {
             (library, None)
         }
         Err(error) => {
+            crate::i18n::apply(crate::model::Language::System);
             let backup = path.with_extension("json.broken");
             let _ = fs::rename(&path, &backup);
             (
                 Library::empty(),
-                Some(format!(
+                Some(trf!(
                     "Настройки не прочитались ({error}). Старый файл сохранён как {}",
+                    "Couldn't read the settings ({error}). The old file was saved as {}",
                     backup.display()
                 )),
             )

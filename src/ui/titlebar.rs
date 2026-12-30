@@ -60,7 +60,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let servers = button(
         row![
             icon(icons::GLOBE, 13.0, TEXT_SECONDARY),
-            text("Серверы").size(12.0).font(MEDIUM),
+            text(tr!("Серверы", "Servers")).size(12.0).font(MEDIUM),
             text(app.library.servers.len().to_string())
                 .size(10.0)
                 .font(MONO)
@@ -75,7 +75,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
 
     let (name, caption): (&str, &str) = match &app.account {
         Some(profile) => (&profile.username, "Microsoft"),
-        None => ("Войти", "Microsoft"),
+        None => (tr!("Войти", "Sign in"), "Microsoft"),
     };
     let account = button(
         row![

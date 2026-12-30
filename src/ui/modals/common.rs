@@ -85,7 +85,7 @@ pub(super) fn buttons<'a>(
     content
         .push(Space::new().width(Fill))
         .push(
-            button(text("Отмена").size(11.5).font(MEDIUM))
+            button(text(tr!("Отмена", "Cancel")).size(11.5).font(MEDIUM))
                 .padding([8.0, 12.0])
                 .style(style::filled(CARD, TEXT))
                 .on_press(Message::CloseModal),

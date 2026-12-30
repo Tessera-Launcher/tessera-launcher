@@ -30,10 +30,10 @@ pub(super) fn catalog<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element
 fn results<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element<'a, Message> {
     if let Some(error) = &app.catalog.error {
         return empty(
-            "Каталог не загрузился",
+            tr!("Каталог не загрузился", "Couldn't load the catalog"),
             error.as_str(),
             Some(
-                button(text("Повторить").size(12.0).font(SEMIBOLD))
+                button(text(tr!("Повторить", "Retry")).size(12.0).font(SEMIBOLD))
                     .padding([8.0, 14.0])
                     .style(style::primary)
                     .on_press(Message::Section(Section::Catalog))
@@ -42,25 +42,42 @@ fn results<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element<'a, Messag
         );
     }
     if app.catalog.loading {
-        return empty("Загрузка каталога…", "Спрашиваем Modrinth.", None);
+        return empty(
+            tr!("Загрузка каталога…", "Loading the catalog…"),
+            tr!("Спрашиваем Modrinth.", "Asking Modrinth."),
+            None,
+        );
     }
     let note = match build {
-        None => "Откроются как новая сборка".to_string(),
+        None => tr!("Откроются как новая сборка", "Will open as a new build").to_string(),
         Some(build) => match app.kind {
-            Kind::Mod => format!("Только моды для {} {}", build.loader.label(), build.mc),
-            Kind::Shader => format!("Шейдеры для {} · нужен Iris, он установится сам", build.mc),
-            Kind::DataPack => format!(
-                "Датапаки для {} · копируются в миры при запуске игры",
+            Kind::Mod => trf!(
+                "Только моды для {} {}",
+                "Only mods for {} {}",
+                build.loader.label(),
                 build.mc
             ),
-            _ => format!("Только для Minecraft {}", build.mc),
+            Kind::Shader => trf!(
+                "Шейдеры для {} · нужен Iris, он установится сам",
+                "Shaders for {} · needs Iris, which installs itself",
+                build.mc
+            ),
+            Kind::DataPack => trf!(
+                "Датапаки для {} · копируются в миры при запуске игры",
+                "Datapacks for {} · copied into worlds at launch",
+                build.mc
+            ),
+            _ => trf!("Только для Minecraft {}", "Only for Minecraft {}", build.mc),
         },
     };
     let mut content = column![text(note).size(10.5).color(TEXT_MUTED)].spacing(8.0);
     if app.catalog.hits.is_empty() {
         content = content.push(empty(
-            "Ничего не найдено",
-            "Измените запрос или фильтры.",
+            tr!("Ничего не найдено", "Nothing found"),
+            tr!(
+                "Измените запрос или фильтры.",
+                "Change the search or filters."
+            ),
             None,
         ));
     } else {
@@ -88,11 +105,11 @@ fn pager<'a>(app: &'a Tessera) -> Element<'a, Message> {
     let next = app.catalog.next.map(|_| Message::NextPage);
     container(
         row![
-            step("← Назад", previous),
-            text(format!("Страница {}", app.pages.len()))
+            step(tr!("← Назад", "← Back"), previous),
+            text(trf!("Страница {}", "Page {}", app.pages.len()))
                 .size(11.5)
                 .color(TEXT_SECONDARY),
-            step("Вперёд →", next),
+            step(tr!("Вперёд →", "Next →"), next),
         ]
         .spacing(14.0)
         .align_y(Center),
@@ -117,13 +134,18 @@ fn catalog_card<'a>(
     let action: Element<'a, Message> = if busy {
         row![
             icon(icons::REFRESH_CW, 11.0, TEXT_SECONDARY),
-            text("Установка…").size(11.0).color(TEXT_SECONDARY),
+            text(tr!("Установка…", "Installing…"))
+                .size(11.0)
+                .color(TEXT_SECONDARY),
         ]
         .spacing(5.0)
         .align_y(Center)
         .into()
     } else if present {
-        text("Установлен").size(11.0).color(TEXT_MUTED).into()
+        text(tr!("Установлен", "Installed"))
+            .size(11.0)
+            .color(TEXT_MUTED)
+            .into()
     } else {
         let message = match build {
             Some(_) => Some(Message::Install(kind, hit.slug.clone())),
@@ -132,11 +154,15 @@ fn catalog_card<'a>(
                 .is_none()
                 .then(|| Message::InstallPack(hit.slug.clone())),
         };
-        button(labelled(icons::DOWNLOAD, "Установить", TEXT))
-            .padding([4.0, 10.0])
-            .style(style::filled(BADGE, TEXT))
-            .on_press_maybe(message)
-            .into()
+        button(labelled(
+            icons::DOWNLOAD,
+            tr!("Установить", "Install"),
+            TEXT,
+        ))
+        .padding([4.0, 10.0])
+        .style(style::filled(BADGE, TEXT))
+        .on_press_maybe(message)
+        .into()
     };
 
     let key = Anim::Card(hit.slug.clone());

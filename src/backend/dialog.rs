@@ -66,7 +66,11 @@ fn ask(filter: &Filter) -> Result<Option<PathBuf>, String> {
         }
     };
     let output = output.map_err(|_| {
-        "Не удалось открыть окно выбора. Перетащите файл в окно лаунчера.".to_string()
+        tr!(
+            "Не удалось открыть окно выбора. Перетащите файл в окно лаунчера.",
+            "Couldn't open the file dialog. Drag the file into the launcher window."
+        )
+        .to_string()
     })?;
     let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
     Ok((output.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
@@ -128,8 +132,13 @@ fn ask_save(suggested: &Path) -> Result<Option<PathBuf>, String> {
             other => other,
         }
     };
-    let output =
-        output.map_err(|_| "Не удалось открыть окно выбора. Впишите путь вручную.".to_string())?;
+    let output = output.map_err(|_| {
+        tr!(
+            "Не удалось открыть окно выбора. Впишите путь вручную.",
+            "Couldn't open the file dialog. Type the path instead."
+        )
+        .to_string()
+    })?;
     let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
     Ok((output.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
 }
@@ -161,7 +170,13 @@ fn ask_folder() -> Result<Option<PathBuf>, String> {
             other => other,
         }
     };
-    let output = output.map_err(|_| "Не удалось открыть окно выбора папки.".to_string())?;
+    let output = output.map_err(|_| {
+        tr!(
+            "Не удалось открыть окно выбора папки.",
+            "Couldn't open the folder dialog."
+        )
+        .to_string()
+    })?;
     let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
     Ok((output.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
 }

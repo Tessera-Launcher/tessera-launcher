@@ -11,14 +11,17 @@ use crate::model::{Build, Gc};
 impl Tessera {
     pub(super) fn start_import(&mut self, source: mrpack::Source) -> Task<Message> {
         if self.import.is_some() {
-            self.notify("Дождитесь окончания текущего импорта");
+            self.notify(tr!(
+                "Дождитесь окончания текущего импорта",
+                "Wait for the current import to finish"
+            ));
             return Task::none();
         }
         if !self.storage_ready() {
             return Task::none();
         }
         self.modal = None;
-        self.import = Some("Подготовка…".into());
+        self.import = Some(tr!("Подготовка…", "Preparing…").into());
         Task::run(mrpack::import(source), Message::Import)
     }
 
@@ -28,7 +31,10 @@ impl Tessera {
             id += 1;
         }
         if let Err(error) = std::fs::rename(&pack.folder, files::instance_dir(id)) {
-            self.notify(format!("Не удалось сохранить сборку: {error}"));
+            self.notify(trf!(
+                "Не удалось сохранить сборку: {error}",
+                "Couldn't save the build: {error}"
+            ));
             return Task::none();
         }
         self.library.builds.push(Build {
@@ -47,7 +53,7 @@ impl Tessera {
         });
         self.save();
         self.record("Импортирована сборка", pack.name.clone(), false);
-        self.notify(format!("Сборка «{}» готова", pack.name));
+        self.notify(trf!("Сборка «{}» готова", "Build “{}” is ready", pack.name));
         self.tab = Tab::Content;
         self.open_tab(id)
     }
@@ -70,7 +76,7 @@ impl Tessera {
             if path.is_file() {
                 return self.start_import(mrpack::Source::File(path));
             }
-            self.notify("Файл не найден");
+            self.notify(tr!("Файл не найден", "File not found"));
         }
         Task::none()
     }
@@ -82,7 +88,10 @@ impl Tessera {
         if pack {
             return self.start_import(mrpack::Source::File(path));
         }
-        self.notify("Перетаскивать можно только файлы .mrpack");
+        self.notify(tr!(
+            "Перетаскивать можно только файлы .mrpack",
+            "Only .mrpack files can be dropped here"
+        ));
         Task::none()
     }
 
@@ -93,7 +102,9 @@ impl Tessera {
                 self.import = None;
                 match result {
                     Ok(pack) => return self.finish_import(pack),
-                    Err(error) => self.notify(format!("Импорт не удался. {error}")),
+                    Err(error) => {
+                        self.notify(trf!("Импорт не удался. {error}", "Import failed. {error}"))
+                    }
                 }
             }
         }

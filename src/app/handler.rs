@@ -67,7 +67,10 @@ impl Tessera {
                 if !self.moving {
                     return iced::exit();
                 }
-                self.notify("Дождитесь окончания переноса сборок");
+                self.notify(tr!(
+                    "Дождитесь окончания переноса сборок",
+                    "Wait until the builds are moved"
+                ));
             }
             Message::Escape => self.close_overlay(),
             Message::Tick => self.on_tick(),
@@ -234,13 +237,22 @@ impl Tessera {
             Message::ShowLogs(id) => return self.show_logs(id),
             Message::Stopped(result) => {
                 if let Err(error) = result {
-                    self.notify(format!("Не удалось остановить игру: {error}"));
+                    self.notify(trf!(
+                        "Не удалось остановить игру: {error}",
+                        "Couldn't stop the game: {error}"
+                    ));
                 }
             }
             Message::Game(build, event) => return self.on_game(build, event),
             Message::Account => self.on_account(),
             Message::SignIn => return self.sign_in(),
             Message::SignOut(uuid) => return self.sign_out(uuid),
+            Message::SetLanguage(language) => self.set_language(language),
+            Message::PingEvery(seconds) => self.set_ping_every(seconds),
+            Message::PingTimeout(seconds) => return self.set_ping_timeout(seconds),
+            Message::PingDue => return self.ping_servers(),
+            Message::ToggleSection(pinned) => self.toggle_section(pinned),
+            Message::TogglePin(address) => self.toggle_pin(address),
             Message::AddAccount => self.add_account(),
             Message::SwitchAccount(uuid) => return self.switch_account(uuid),
             Message::Auth(generation, step) => return self.on_auth(generation, step),

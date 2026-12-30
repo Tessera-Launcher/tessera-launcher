@@ -146,7 +146,12 @@ fn pack(
     located: &HashMap<String, Located>,
     target: &Path,
 ) -> Result<Summary, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("Не удалось записать архив: {e}");
+    let failed = |e: &dyn std::fmt::Display| {
+        trf!(
+            "Не удалось записать архив: {e}",
+            "Couldn't write the archive: {e}"
+        )
+    };
     let mut linked = Vec::new();
     let mut bundled: Vec<&(String, PathBuf, String)> = Vec::new();
     for item in &plan.content {
@@ -197,8 +202,12 @@ fn write(
     partial.push(".part");
     let partial = PathBuf::from(partial);
     let result = pack(request, plan, located, &partial).and_then(|summary| {
-        fs::rename(&partial, &request.target)
-            .map_err(|e| format!("Не удалось сохранить архив: {e}"))?;
+        fs::rename(&partial, &request.target).map_err(|e| {
+            trf!(
+                "Не удалось сохранить архив: {e}",
+                "Couldn't save the archive: {e}"
+            )
+        })?;
         Ok(summary)
     });
     if result.is_err() {
@@ -209,7 +218,11 @@ fn write(
 
 pub async fn export(request: Request) -> Result<Summary, String> {
     if request.target.starts_with(&request.instance) {
-        return Err("Сохраните архив вне папки сборки".into());
+        return Err(tr!(
+            "Сохраните архив вне папки сборки",
+            "Save the archive outside the build folder"
+        )
+        .into());
     }
     let (request, plan) = tokio::task::spawn_blocking(move || {
         let plan = plan(&request);
@@ -217,7 +230,12 @@ pub async fn export(request: Request) -> Result<Summary, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    let plan = plan.map_err(|e| format!("Не удалось прочитать файлы сборки: {e}"))?;
+    let plan = plan.map_err(|e| {
+        trf!(
+            "Не удалось прочитать файлы сборки: {e}",
+            "Couldn't read the build files: {e}"
+        )
+    })?;
     let hashes: Vec<String> = plan.content.iter().map(|item| item.2.clone()).collect();
     let located = modrinth::locate(hashes).await?;
     tokio::task::spawn_blocking(move || write(&request, &plan, &located))

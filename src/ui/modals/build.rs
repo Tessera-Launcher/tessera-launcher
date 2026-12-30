@@ -37,7 +37,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
 
     let version: Element<'a, Message> = if form.loader == Loader::Vanilla {
         input(
-            "не нужна",
+            tr!("не нужна", "not needed"),
             "",
             |_| Message::Form(Field::LoaderVersion(String::new())),
             Message::SaveBuild,
@@ -48,7 +48,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
                 Message::Form(Field::LoaderVersion(v))
             }),
             _ => input(
-                "версия загрузчика",
+                tr!("версия загрузчика", "loader version"),
                 &form.loader_version,
                 |v| Message::Form(Field::LoaderVersion(v)),
                 Message::SaveBuild,
@@ -70,7 +70,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
 
     let minecraft = if app.versions.game.is_empty() {
         input(
-            "например 1.21.4",
+            tr!("например 1.21.4", "e.g. 1.21.4"),
             &form.mc,
             |v| Message::Form(Field::Minecraft(v)),
             Message::SaveBuild,
@@ -88,15 +88,20 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
     }
 
     let hint = match app.memory.total {
-        Some(total) => format!(
+        Some(total) => trf!(
             "В компьютере {total} GB · советуем {} GB",
+            "This computer has {total} GB · we suggest {} GB",
             app.memory.recommended()
         ),
-        None => "Объём памяти компьютера определить не удалось".into(),
+        None => tr!(
+            "Объём памяти компьютера определить не удалось",
+            "Couldn't detect the amount of memory"
+        )
+        .into(),
     };
     let memory = column![
         row![
-            text("Выделенная память (Xmx)")
+            text(tr!("Выделенная память (Xmx)", "Allocated memory (Xmx)"))
                 .size(11.0)
                 .color(TEXT_SECONDARY)
                 .width(Fill),
@@ -124,7 +129,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
     match form.id.and_then(|id| app.build(id)) {
         Some(current) => {
             body = body.push(field(
-                "Версия и загрузчик",
+                tr!("Версия и загрузчик", "Version and loader"),
                 container(
                     text(current.version_line())
                         .size(12.0)
@@ -136,13 +141,21 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
             ));
         }
         None => {
-            body = body.push(field("Ядро / Загрузчик API", loaders)).push(
-                row![
-                    field("Версия загрузчика / API", version),
-                    field("Версия Minecraft", minecraft),
-                ]
-                .spacing(10.0),
-            );
+            body = body
+                .push(field(
+                    tr!("Ядро / Загрузчик API", "Core / API loader"),
+                    loaders,
+                ))
+                .push(
+                    row![
+                        field(
+                            tr!("Версия загрузчика / API", "Loader / API version"),
+                            version
+                        ),
+                        field(tr!("Версия Minecraft", "Minecraft version"), minecraft),
+                    ]
+                    .spacing(10.0),
+                );
         }
     }
 
@@ -150,13 +163,13 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
         .push(
             row![
                 field(
-                    "Группа",
+                    tr!("Группа", "Group"),
                     pick_list(
                         app.library.groups.as_slice(),
                         (!form.group.is_empty()).then(|| form.group.clone()),
                         |g| Message::Form(Field::Group(g)),
                     )
-                    .placeholder("Без группы")
+                    .placeholder(tr!("Без группы", "No group"))
                     .width(Fill)
                     .text_size(12.0)
                     .padding(9.0)
@@ -181,18 +194,24 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
 
     if locked {
         body = body.push(
-            text("Сборка занята: память и Java не изменятся.")
-                .size(11.0)
-                .color(DANGER),
+            text(tr!(
+                "Сборка занята: память и Java не изменятся.",
+                "The build is busy: memory and Java won't change."
+            ))
+            .size(11.0)
+            .color(DANGER),
         );
     } else if form.id.is_none() && failed {
         body = body.push(
             row![
-                text("Список версий не загрузился. Проверьте интернет.")
-                    .size(11.0)
-                    .color(DANGER)
-                    .width(Fill),
-                button(text("Повторить").size(11.0).font(SEMIBOLD))
+                text(tr!(
+                    "Список версий не загрузился. Проверьте интернет.",
+                    "Couldn't load the version list. Check your connection."
+                ))
+                .size(11.0)
+                .color(DANGER)
+                .width(Fill),
+                button(text(tr!("Повторить", "Retry")).size(11.0).font(SEMIBOLD))
                     .padding([3.0, 9.0])
                     .style(style::primary)
                     .on_press(Message::RetryVersions),
@@ -202,9 +221,12 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
         );
     } else if form.id.is_none() && waiting {
         body = body.push(
-            text("Определяем последние версии…")
-                .size(11.0)
-                .color(TEXT_MUTED),
+            text(tr!(
+                "Определяем последние версии…",
+                "Finding the latest versions…"
+            ))
+            .size(11.0)
+            .color(TEXT_MUTED),
         );
     } else if let Some(error) = app.form_error(form) {
         body = body.push(text(error).size(11.0).color(DANGER));
@@ -212,9 +234,9 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
 
     let delete = form.id.map(|id| {
         let label = if form.confirm_delete {
-            "Удалить вместе с файлами?"
+            tr!("Удалить вместе с файлами?", "Delete with all files?")
         } else {
-            "Удалить"
+            tr!("Удалить", "Delete")
         };
         let mut left = row![
             button(text(label).size(11.5).font(SEMIBOLD).color(DANGER))
@@ -225,26 +247,30 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
         .spacing(4.0);
         if !form.confirm_delete {
             left = left.push(
-                button(text("Экспорт .mrpack").size(11.5).font(MEDIUM))
-                    .padding([8.0, 8.0])
-                    .style(style::ghost(TEXT))
-                    .on_press(Message::OpenExport(id)),
+                button(
+                    text(tr!("Экспорт .mrpack", "Export .mrpack"))
+                        .size(11.5)
+                        .font(MEDIUM),
+                )
+                .padding([8.0, 8.0])
+                .style(style::ghost(TEXT))
+                .on_press(Message::OpenExport(id)),
             );
         }
         left.into()
     });
 
     let title = if form.id.is_some() {
-        "Настройки сборки"
+        tr!("Настройки сборки", "Build settings")
     } else {
-        "Новая сборка"
+        tr!("Новая сборка", "New build")
     };
     frame(
         title,
         body.into(),
         buttons(
             delete,
-            "Сохранить",
+            tr!("Сохранить", "Save"),
             app.form_error(form).is_none().then_some(Message::SaveBuild),
         ),
     )
@@ -266,22 +292,25 @@ fn identity<'a>(form: &'a Form) -> Element<'a, Message> {
             .on_press(message)
     };
     let mut label = row![
-        text("Название сборки")
+        text(tr!("Название сборки", "Build name"))
             .size(11.0)
             .color(TEXT_SECONDARY)
             .width(Fill),
-        link("Выбрать картинку", Message::PickAvatar),
+        link(
+            tr!("Выбрать картинку", "Choose picture"),
+            Message::PickAvatar
+        ),
     ]
     .spacing(10.0);
     if custom {
-        label = label.push(link("Убрать", Message::RemoveAvatar));
+        label = label.push(link(tr!("Убрать", "Remove"), Message::RemoveAvatar));
     }
     row![
         tile,
         column![
             label,
             input(
-                "Название",
+                tr!("Название", "Name"),
                 &form.name,
                 |v| Message::Form(Field::Name(v)),
                 Message::SaveBuild
