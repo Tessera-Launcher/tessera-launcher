@@ -23,6 +23,12 @@ pub enum Page {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Build,
+    Account,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Overview,
     Content,
@@ -147,8 +153,8 @@ pub enum Message {
     ServerBuild(String),
     SaveServer,
     Pinged(String, Option<Status>, Option<Picture>),
-    ToggleBuildMenu,
-    BuildMenu(Box<Message>),
+    ToggleMenu(Menu),
+    MenuAction(Box<Message>),
     RemoveServer(String),
 
     Play(u64),
