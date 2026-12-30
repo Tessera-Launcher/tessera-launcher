@@ -146,7 +146,9 @@ pub enum Message {
     ServerAddress(String),
     ServerBuild(String),
     SaveServer,
-    Pinged(String, Option<Status>),
+    Pinged(String, Option<Status>, Option<Picture>),
+    ToggleBuildMenu,
+    BuildMenu(Box<Message>),
     RemoveServer(String),
 
     Play(u64),
