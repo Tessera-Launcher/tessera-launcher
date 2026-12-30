@@ -105,9 +105,12 @@ impl Tessera {
                 self.icons.insert(url, handle);
             }
             Message::Pinged(address, status, picture) => self.on_pinged(address, status, picture),
-            Message::ToggleBuildMenu => self.build_menu = !self.build_menu,
-            Message::BuildMenu(action) => {
-                self.build_menu = false;
+            Message::ToggleMenu(menu) => {
+                self.menu = (self.menu != Some(menu)).then_some(menu);
+                self.notifications_open = false;
+            }
+            Message::MenuAction(action) => {
+                self.menu = None;
                 return self.handle(*action);
             }
             Message::ToggleNotifications => self.toggle_notifications(),
