@@ -60,6 +60,22 @@ async fn download(url: &str) -> Option<Picture> {
     Some(picture)
 }
 
+pub async fn server(address: &str, favicon: Option<Vec<u8>>) -> Option<Picture> {
+    let key = format!("server:{address}");
+    if let Some(bytes) = favicon.filter(|bytes| bytes.len() <= LIMIT)
+        && let Some(picture) = decode(bytes.clone()).await
+    {
+        let path = cached(&key);
+        if let Some(dir) = path.parent()
+            && tokio::fs::create_dir_all(dir).await.is_ok()
+        {
+            let _ = tokio::fs::write(&path, bytes).await;
+        }
+        return Some(picture);
+    }
+    stored(&key).await
+}
+
 pub async fn load(url: String) -> Option<Picture> {
     match stored(&url).await {
         Some(picture) => Some(picture),
