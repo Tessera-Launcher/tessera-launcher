@@ -33,7 +33,7 @@ use crate::anim::{Anim, Animations};
 use crate::backend::ping::Status;
 use crate::backend::system::Memory;
 use crate::backend::{account, java, storage, versions};
-use crate::message::{Message, Page, Section, Tab};
+use crate::message::{Menu, Message, Page, Section, Tab};
 use crate::model::{Kind, Library};
 use crate::tabs::TabDrag;
 use crate::ui;
@@ -71,7 +71,7 @@ pub struct Tessera {
     pub servers_open: bool,
     pub online: HashMap<String, Option<Status>>,
     pub server_icons: HashMap<String, image::Handle>,
-    pub build_menu: bool,
+    pub menu: Option<Menu>,
     pub versions: Versions,
     pub java: java::Installed,
     pub icons: HashMap<String, Option<image::Handle>>,
@@ -140,7 +140,7 @@ impl Tessera {
             servers_open: false,
             online: HashMap::new(),
             server_icons: HashMap::new(),
-            build_menu: false,
+            menu: None,
             versions: Versions::default(),
             java: java::Installed::default(),
             icons: HashMap::new(),
