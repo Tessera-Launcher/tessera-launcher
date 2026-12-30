@@ -117,7 +117,6 @@ impl Tessera {
                 self.search = text;
                 return self.refresh_catalog(true);
             }
-            Message::Source(source) => self.source = source,
             Message::Category(category) => self.category = category,
             Message::IncludeCategory(tag) => {
                 self.filters.include(tag);
@@ -170,9 +169,12 @@ impl Tessera {
             Message::FileDropped(path)
                 if matches!(self.modal, Some(Modal::Build(_))) && avatar::is_picture(&path) =>
             {
+                self.hovering_file = false;
                 return load_picture(path);
             }
             Message::FileDropped(path) => return self.on_file_dropped(path),
+            Message::FileHover(hovering) => self.hovering_file = hovering,
+            Message::ModAdded(id, build, result) => return self.on_mod_added(id, build, result),
             Message::InstallPack(slug) => {
                 return self.start_import(mrpack::Source::Project(slug));
             }

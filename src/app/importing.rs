@@ -81,20 +81,6 @@ impl Tessera {
         Task::none()
     }
 
-    pub(super) fn on_file_dropped(&mut self, path: PathBuf) -> Task<Message> {
-        let pack = path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("mrpack"));
-        if pack {
-            return self.start_import(mrpack::Source::File(path));
-        }
-        self.notify(tr!(
-            "Перетаскивать можно только файлы .mrpack",
-            "Only .mrpack files can be dropped here"
-        ));
-        Task::none()
-    }
-
     pub(super) fn on_import(&mut self, event: ImportEvent) -> Task<Message> {
         match event {
             mrpack::ImportEvent::Progress(text) => self.import = Some(text),
