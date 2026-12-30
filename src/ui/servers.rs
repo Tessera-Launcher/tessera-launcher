@@ -8,7 +8,7 @@ use crate::message::Message;
 use crate::model::Server;
 use crate::theme::*;
 use crate::ui::widgets::scroll;
-use crate::ui::widgets::{icon, icon_button, mix, vline};
+use crate::ui::widgets::{icon, icon_button, mix, server_tile, vline};
 use crate::ui::{icons, style};
 
 const ROW_HEIGHT: f32 = 38.0;
@@ -77,15 +77,6 @@ pub fn view(app: &Tessera, shown: f32) -> Element<'_, Message> {
 
 fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> {
     let hovered = app.anims.value(&Anim::Server(server.address.clone())) > 0.5;
-    let letter = server
-        .address
-        .split('.')
-        .rev()
-        .nth(1)
-        .and_then(|_| server.address.chars().next())
-        .unwrap_or('?')
-        .to_ascii_uppercase();
-
     let ping = app.online.get(&server.address).copied();
     let online = ping.map(|p| p.is_some());
     let name_color = if online == Some(false) {
@@ -117,15 +108,12 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
 
     let join = button(
         row![
-            container(
-                text(letter.to_string())
-                    .size(10.5)
-                    .font(BOLD)
-                    .color(TEXT_SECONDARY)
-            )
-            .center_x(22.0)
-            .center_y(22.0)
-            .style(style::boxed(BADGE, Color::TRANSPARENT, 5.0)),
+            server_tile(
+                app,
+                &server.address,
+                24.0,
+                if online == Some(false) { 0.45 } else { 1.0 },
+            ),
             container(info).width(Fill).clip(true),
         ]
         .spacing(8.0)
