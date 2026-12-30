@@ -31,6 +31,7 @@ assets! {
     CLOCK => "icons/clock.svg",
     PIN => "icons/pin.svg",
     MORE => "icons/more.svg",
+    LOG_OUT => "icons/log-out.svg",
 }
 
 assets! {
