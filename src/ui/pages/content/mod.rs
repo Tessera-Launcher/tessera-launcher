@@ -9,7 +9,7 @@ use iced::{Center, Element, Fill};
 
 use self::catalog::{RIGHT_GAP, catalog};
 use self::installed::installed;
-use crate::app::{CATEGORIES, INSTALLED_SORTS, SORTS, SOURCES, Tessera};
+use crate::app::{CATEGORIES, INSTALLED_SORTS, SORTS, Tessera};
 use crate::i18n::{Shown, word};
 use crate::message::{Message, Section};
 use crate::model::{Build, Kind, Loader};
@@ -56,7 +56,6 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         section(Section::Catalog, tr!("Каталог", "Catalog"), None),
         Space::new().width(Fill),
         search,
-        dropdown(&SOURCES[..], app.source, Message::Source),
     ]
     .spacing(6.0)
     .align_y(Center);
@@ -96,17 +95,6 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .id(crate::ui::PAGE_SCROLL)
             .height(Fill)
             .into(),
-        Section::Catalog if app.source == "CurseForge" => empty(
-            tr!(
-                "CurseForge пока не подключён",
-                "CurseForge isn't connected yet"
-            ),
-            tr!(
-                "Для него нужен отдельный API-ключ. Контент берётся с Modrinth.",
-                "It needs a separate API key. Content comes from Modrinth."
-            ),
-            None,
-        ),
         Section::Catalog => catalog(app, Some(build)),
     };
 
