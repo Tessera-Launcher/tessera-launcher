@@ -60,6 +60,11 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         notifications(app),
         modal(app, radius),
         toast(app),
+        if app.hovering_file {
+            drop_hint(radius)
+        } else {
+            nothing()
+        },
         if app.window_full {
             nothing()
         } else {
@@ -207,4 +212,26 @@ fn resize_edges<'a>() -> Element<'a, Message> {
         ],
     ]
     .into()
+}
+
+fn drop_hint<'a>(radius: f32) -> Element<'a, Message> {
+    let hint = container(
+        text(tr!("Отпустите .jar или .mrpack", "Drop a .jar or .mrpack"))
+            .size(14.0)
+            .font(SEMIBOLD),
+    )
+    .padding([14.0, 22.0])
+    .style(style::boxed(BADGE, LINE_STRONG, 10.0));
+    container(hint)
+        .center_x(Fill)
+        .center_y(Fill)
+        .style(style::boxed(
+            Color {
+                a: 0.7,
+                ..BACKGROUND
+            },
+            Color::TRANSPARENT,
+            radius,
+        ))
+        .into()
 }
