@@ -1,3 +1,4 @@
+mod account_menu;
 mod icons;
 mod modals;
 mod pages;
@@ -14,7 +15,7 @@ use iced::{Bottom, Color, Element, Fill, Length, Padding, Right};
 
 use crate::anim::Anim;
 use crate::app::Tessera;
-use crate::message::{Message, Page};
+use crate::message::{Menu, Message, Page};
 use crate::theme::*;
 use crate::ui::widgets::scroll;
 use widgets::{line, vline};
@@ -57,7 +58,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     stack![
         base,
         notifications(app),
-        build_menu(app),
+        menu(app),
         modal(app, radius),
         toast(app),
         if app.hovering_file {
@@ -119,24 +120,38 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
     opaque(mouse_area(placed).on_press(Message::ToggleNotifications))
 }
 
-fn build_menu(app: &Tessera) -> Element<'_, Message> {
-    let Some(build) = app
-        .active()
-        .filter(|_| app.build_menu && app.page == Page::Build)
-    else {
+fn menu(app: &Tessera) -> Element<'_, Message> {
+    let Some(menu) = app.menu else {
         return nothing();
     };
-    let placed = container(opaque(pages::build::menu(build)))
+    let (content, top, right) = match menu {
+        Menu::Build => {
+            let Some(build) = app.active().filter(|_| app.page == Page::Build) else {
+                return nothing();
+            };
+            (
+                pages::build::menu(build),
+                titlebar::HEIGHT + 1.0 + pages::build::MENU_TOP,
+                pages::build::PAD,
+            )
+        }
+        Menu::Account => (
+            account_menu::view(app),
+            titlebar::HEIGHT - 1.0,
+            titlebar::ACCOUNT_RIGHT,
+        ),
+    };
+    let placed = container(opaque(content))
         .width(Fill)
         .height(Fill)
         .align_x(Right)
         .padding(Padding {
-            top: titlebar::HEIGHT + 1.0 + pages::build::MENU_TOP,
-            right: pages::build::PAD,
+            top,
+            right,
             bottom: 0.0,
             left: 0.0,
         });
-    opaque(mouse_area(placed).on_press(Message::ToggleBuildMenu))
+    opaque(mouse_area(placed).on_press(Message::ToggleMenu(menu)))
 }
 
 pub const PAGE_SCROLL: &str = "page";
