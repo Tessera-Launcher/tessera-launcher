@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 
-use lighty_launcher::prelude::AppState;
-
-use crate::backend::{files, net};
+use crate::backend::{files, folders, net};
 
 const SIDE: u32 = 224;
 const LIMIT: usize = 4 << 20;
@@ -17,7 +15,7 @@ pub struct Picture {
 fn cached(url: &str) -> PathBuf {
     let mut name = files::sha512(url.as_bytes());
     name.truncate(32);
-    AppState::data_dir().join("cache").join("icons").join(name)
+    folders::icons().join(name)
 }
 
 async fn decode(bytes: Vec<u8>) -> Option<Picture> {

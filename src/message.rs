@@ -36,6 +36,14 @@ pub enum Section {
     Catalog,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Folder {
+    Data,
+    Builds,
+    Cache,
+    Logs,
+}
+
 #[derive(Debug, Clone)]
 pub enum Field {
     Name(String),
@@ -157,10 +165,16 @@ pub enum Message {
 
     Account,
     SignIn,
-    SignOut,
+    SignOut(String),
     Auth(u64, AuthStep),
     Copy(String),
     Browse(String),
     OpenFolder(u64),
-    OpenDataFolder,
+    OpenLocation(Folder),
+    ChooseFolder(Folder),
+    FolderPicked(Folder, Result<Option<PathBuf>, String>),
+    ResetFolder(Folder),
+    BuildsMoved(Option<PathBuf>, Result<Vec<PathBuf>, String>),
+    AddAccount,
+    SwitchAccount(String),
 }

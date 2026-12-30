@@ -1,8 +1,8 @@
+use crate::backend::folders;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use lighty_launcher::java::JavaDistribution;
-use lighty_launcher::prelude::AppState;
 
 const BINARY: &str = if cfg!(windows) { "java.exe" } else { "java" };
 
@@ -186,7 +186,7 @@ pub fn adopt(java_dirs: &Path, major: u8) {
 
 pub async fn scan() -> Installed {
     tokio::task::spawn_blocking(|| {
-        let dirs = AppState::data_dir().join("java");
+        let dirs = folders::java();
         Installed {
             system: system(),
             managed: [8, 16, 17, 21, 25]

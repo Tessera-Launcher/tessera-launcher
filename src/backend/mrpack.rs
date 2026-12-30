@@ -5,9 +5,9 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use iced::futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
-use lighty_launcher::prelude::AppState;
 use serde::Deserialize;
 
+use crate::backend::folders;
 use crate::backend::{files, modrinth, net, worker};
 use crate::model::Loader;
 
@@ -236,7 +236,9 @@ pub fn import(source: Source) -> UnboundedReceiver<ImportEvent> {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let folder = AppState::data_dir().join(format!("import-{stamp}"));
+        let root = folders::builds();
+        let _ = tokio::fs::create_dir_all(&root).await;
+        let folder = root.join(format!("import-{stamp}"));
         let result = run(source, &folder, &sender).await;
         if result.is_err() {
             let _ = tokio::fs::remove_dir_all(&folder).await;

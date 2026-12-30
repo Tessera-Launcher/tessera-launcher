@@ -186,6 +186,28 @@ pub struct Library {
     pub client_id: String,
     #[serde(default)]
     pub tab_order: Vec<u64>,
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    #[serde(default)]
+    pub active_account: Option<String>,
+    #[serde(default)]
+    pub folders: Folders,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub uuid: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Folders {
+    #[serde(default)]
+    pub builds: Option<std::path::PathBuf>,
+    #[serde(default)]
+    pub cache: Option<std::path::PathBuf>,
+    #[serde(default)]
+    pub logs: Option<std::path::PathBuf>,
 }
 
 impl Library {
@@ -202,6 +224,26 @@ impl Library {
 
     pub fn sync_tabs(&mut self) {
         self.tab_order = self.tabs().iter().map(|b| b.id).collect();
+    }
+
+    pub fn remember_account(&mut self, uuid: &str, name: &str) {
+        match self.accounts.iter_mut().find(|a| a.uuid == uuid) {
+            Some(account) => account.name = name.to_string(),
+            None => self.accounts.push(Account {
+                uuid: uuid.to_string(),
+                name: name.to_string(),
+            }),
+        }
+        self.active_account = Some(uuid.to_string());
+    }
+
+    pub fn remove_account(&mut self, uuid: &str) -> bool {
+        self.accounts.retain(|a| a.uuid != uuid);
+        let was_active = self.active_account.as_deref() == Some(uuid);
+        if was_active {
+            self.active_account = None;
+        }
+        was_active
     }
 
     pub fn next_id(&self) -> u64 {

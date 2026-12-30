@@ -1,6 +1,5 @@
 use iced::widget::image;
 use iced::{Task, window};
-use lighty_launcher::prelude::AppState;
 
 use super::builds::load_picture;
 use super::{Avatar, Filters, Modal, Tessera};
@@ -10,6 +9,23 @@ use crate::shape;
 
 impl Tessera {
     pub(super) fn handle(&mut self, message: Message) -> Task<Message> {
+        let touches_builds = matches!(
+            message,
+            Message::Play(_)
+                | Message::Join(_)
+                | Message::Install(..)
+                | Message::InstallPack(_)
+                | Message::UpdateAll
+                | Message::ToggleMod(..)
+                | Message::DeleteMod(..)
+                | Message::SaveBuild
+                | Message::DeleteBuild
+                | Message::Export
+                | Message::OpenFolder(_)
+        );
+        if touches_builds && !self.storage_ready() {
+            return Task::none();
+        }
         match message {
             Message::WindowReady(id) => {
                 self.window = id;
@@ -47,7 +63,12 @@ impl Tessera {
                     return window::toggle_maximize(id);
                 }
             }
-            Message::Close => return iced::exit(),
+            Message::Close => {
+                if !self.moving {
+                    return iced::exit();
+                }
+                self.notify("Дождитесь окончания переноса сборок");
+            }
             Message::Escape => self.close_overlay(),
             Message::Tick => self.on_tick(),
             Message::Open(page) => return self.on_open(page),
@@ -219,7 +240,9 @@ impl Tessera {
             Message::Game(build, event) => return self.on_game(build, event),
             Message::Account => self.on_account(),
             Message::SignIn => return self.sign_in(),
-            Message::SignOut => self.sign_out(),
+            Message::SignOut(uuid) => return self.sign_out(uuid),
+            Message::AddAccount => self.add_account(),
+            Message::SwitchAccount(uuid) => return self.switch_account(uuid),
             Message::Auth(generation, step) => return self.on_auth(generation, step),
             Message::Copy(text) => return iced::clipboard::write(text),
             Message::Browse(url) => {
@@ -228,9 +251,11 @@ impl Tessera {
                 }
             }
             Message::OpenFolder(id) => self.open_folder(id),
-            Message::OpenDataFolder => {
-                self.open_target(&AppState::data_dir().to_string_lossy());
-            }
+            Message::OpenLocation(folder) => self.open_location(folder),
+            Message::ChooseFolder(folder) => return self.choose_folder(folder),
+            Message::FolderPicked(folder, result) => return self.folder_picked(folder, result),
+            Message::ResetFolder(folder) => return self.change_folder(folder, None),
+            Message::BuildsMoved(chosen, result) => return self.builds_moved(chosen, result),
         }
         Task::none()
     }

@@ -8,7 +8,7 @@ use crate::backend::worker;
 pub const DEFAULT_CLIENT_ID: &str = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb";
 
 const SERVICE: &str = "tessera-launcher";
-const USER: &str = "microsoft-refresh-token";
+const LEGACY_USER: &str = "microsoft-refresh-token";
 
 #[derive(Debug, Clone)]
 pub enum AuthStep {
@@ -56,14 +56,23 @@ pub fn explain(error: &str) -> String {
     }
 }
 
-fn entry() -> Result<keyring::Entry, keyring::Error> {
-    keyring::Entry::new(SERVICE, USER)
+fn key(uuid: Option<&str>) -> String {
+    match uuid {
+        Some(uuid) => format!("microsoft-{}", uuid.replace('-', "")),
+        None => LEGACY_USER.to_string(),
+    }
 }
 
-fn remember_token_sync(token: &str) -> Result<(), String> {
-    entry()
+fn entry(uuid: Option<&str>) -> Result<keyring::Entry, keyring::Error> {
+    keyring::Entry::new(SERVICE, &key(uuid))
+}
+
+fn remember_token_sync(uuid: &str, token: &str) -> Result<(), String> {
+    entry(Some(uuid))
         .and_then(|e| e.set_password(token))
-        .map_err(|e| format!("Не удалось сохранить вход: {e}"))
+        .map_err(|e| format!("Не удалось сохранить вход: {e}"))?;
+    forget_sync(None);
+    Ok(())
 }
 
 async fn remember_async(profile: &UserProfile) -> Result<(), String> {
@@ -74,49 +83,53 @@ async fn remember_async(profile: &UserProfile) -> Result<(), String> {
         } => token.expose_secret().to_string(),
         _ => return Ok(()),
     };
-    tokio::task::spawn_blocking(move || remember_token_sync(&token))
+    let uuid = profile.uuid.clone();
+    tokio::task::spawn_blocking(move || remember_token_sync(&uuid, &token))
         .await
         .map_err(|e| format!("Не удалось сохранить вход: {e}"))?
 }
 
-fn saved_token_sync() -> Option<SecretString> {
-    entry()
+fn saved_token_sync(uuid: Option<&str>) -> Option<SecretString> {
+    entry(uuid)
         .and_then(|e| e.get_password())
         .ok()
         .map(SecretString::from)
 }
 
-async fn saved_token_async() -> Option<SecretString> {
-    tokio::task::spawn_blocking(saved_token_sync)
+async fn saved_token_async(uuid: Option<String>) -> Option<SecretString> {
+    tokio::task::spawn_blocking(move || saved_token_sync(uuid.as_deref()))
         .await
         .ok()
         .flatten()
 }
 
-fn forget_sync() {
-    let _ = entry().and_then(|e| e.delete_credential());
+fn forget_sync(uuid: Option<&str>) {
+    let _ = entry(uuid).and_then(|e| e.delete_credential());
 }
 
-pub fn forget() {
-    forget_sync();
+pub fn forget(uuid: &str) {
+    forget_sync(Some(uuid));
+    forget_sync(None);
 }
 
-async fn forget_async() {
-    let _ = tokio::task::spawn_blocking(forget_sync).await;
+async fn forget_async(uuid: Option<String>) {
+    let _ = tokio::task::spawn_blocking(move || forget_sync(uuid.as_deref())).await;
 }
 
-pub fn sign_in(client_id: String) -> UnboundedReceiver<AuthStep> {
+pub fn sign_in(client_id: String, uuid: Option<String>) -> UnboundedReceiver<AuthStep> {
     worker(move |sender| async move {
-        match refreshed(&client_id).await {
-            Ok(Some(profile)) => {
-                let _ = sender.unbounded_send(AuthStep::Done(Box::new(profile)));
-                return;
+        if let Some(uuid) = &uuid {
+            match refreshed(&client_id, Some(uuid)).await {
+                Ok(Some(profile)) => {
+                    let _ = sender.unbounded_send(AuthStep::Done(Box::new(profile)));
+                    return;
+                }
+                Err(error) => {
+                    let _ = sender.unbounded_send(AuthStep::Failed(error));
+                    return;
+                }
+                Ok(None) => {}
             }
-            Err(error) => {
-                let _ = sender.unbounded_send(AuthStep::Failed(error));
-                return;
-            }
-            Ok(None) => {}
         }
         let mut auth = MicrosoftAuth::new(client_id);
         let code_sender = sender.clone();
@@ -139,8 +152,9 @@ pub fn sign_in(client_id: String) -> UnboundedReceiver<AuthStep> {
     })
 }
 
-pub async fn refreshed(client_id: &str) -> Result<Option<UserProfile>, String> {
-    let Some(token) = saved_token_async().await else {
+pub async fn refreshed(client_id: &str, uuid: Option<&str>) -> Result<Option<UserProfile>, String> {
+    let owned = uuid.map(str::to_string);
+    let Some(token) = saved_token_async(owned.clone()).await else {
         return Ok(None);
     };
     let mut auth = MicrosoftAuth::new(client_id);
@@ -152,16 +166,16 @@ pub async fn refreshed(client_id: &str) -> Result<Option<UserProfile>, String> {
             Ok(Some(profile))
         }
         Err(AuthError::InvalidToken) => {
-            forget_async().await;
+            forget_async(owned).await;
             Ok(None)
         }
         Err(error) => Err(error.to_string()),
     }
 }
 
-pub fn restore(client_id: String) -> UnboundedReceiver<AuthStep> {
+pub fn restore(client_id: String, uuid: Option<String>) -> UnboundedReceiver<AuthStep> {
     worker(move |sender| async move {
-        let step = match refreshed(&client_id).await {
+        let step = match refreshed(&client_id, uuid.as_deref()).await {
             Ok(Some(profile)) => AuthStep::Done(Box::new(profile)),
             Ok(None) => return,
             Err(error) => AuthStep::Failed(error),

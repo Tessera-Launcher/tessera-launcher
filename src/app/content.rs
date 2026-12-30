@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use iced::Task;
 
 use super::Tessera;
-use crate::backend::{files, modrinth};
+use crate::backend::{files, folders, modrinth};
 use crate::message::Message;
 use crate::model::{InstalledMod, Kind, Loader};
 
@@ -27,6 +27,9 @@ impl Tessera {
     }
 
     pub(super) fn sync_kind(&mut self, id: u64, kind: Kind, identify_all: bool) -> Task<Message> {
+        if self.moving || !folders::builds_available() {
+            return Task::none();
+        }
         let dir = files::content_dir(id, kind);
         let found = match files::scan(&dir, kind.extension()) {
             Ok(found) => found,

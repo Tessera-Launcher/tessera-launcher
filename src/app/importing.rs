@@ -14,6 +14,9 @@ impl Tessera {
             self.notify("Дождитесь окончания текущего импорта");
             return Task::none();
         }
+        if !self.storage_ready() {
+            return Task::none();
+        }
         self.modal = None;
         self.import = Some("Подготовка…".into());
         Task::run(mrpack::import(source), Message::Import)

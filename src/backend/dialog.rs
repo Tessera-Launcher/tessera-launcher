@@ -134,6 +134,44 @@ fn ask_save(suggested: &Path) -> Result<Option<PathBuf>, String> {
     Ok((output.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
 }
 
+fn ask_folder() -> Result<Option<PathBuf>, String> {
+    let output = if cfg!(windows) {
+        run(command(
+            "powershell",
+            &[
+                "-NoProfile",
+                "-STA",
+                "-Command",
+                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
+                 Add-Type -AssemblyName System.Windows.Forms; \
+                 $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+                 if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }",
+            ],
+        ))
+    } else if cfg!(target_os = "macos") {
+        run(command(
+            "osascript",
+            &["-e", "POSIX path of (choose folder)"],
+        ))
+    } else {
+        match run(command("zenity", &["--file-selection", "--directory"])) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                run(command("kdialog", &["--getexistingdirectory", "."]))
+            }
+            other => other,
+        }
+    };
+    let output = output.map_err(|_| "Не удалось открыть окно выбора папки.".to_string())?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok((output.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
+}
+
+pub async fn pick_folder() -> Result<Option<PathBuf>, String> {
+    tokio::task::spawn_blocking(ask_folder)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 pub async fn save_mrpack(suggested: PathBuf) -> Result<Option<PathBuf>, String> {
     tokio::task::spawn_blocking(move || ask_save(&suggested))
         .await

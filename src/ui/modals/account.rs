@@ -14,7 +14,12 @@ pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
     let (body, confirm, message): (Element<'_, Message>, &str, Option<Message>) = match &app.auth {
         Auth::Idle => (
             column![
-                text("Войдите в аккаунт Microsoft, на котором куплен Minecraft.").size(12.0),
+                text(if app.library.accounts.is_empty() {
+                    "Войдите в аккаунт Microsoft, на котором куплен Minecraft."
+                } else {
+                    "Для другого аккаунта выберите его на странице Microsoft."
+                })
+                .size(12.0),
                 hint,
             ]
             .spacing(6.0)

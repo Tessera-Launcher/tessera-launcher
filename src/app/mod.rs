@@ -2,6 +2,7 @@ mod builds;
 mod catalog;
 mod content;
 mod exporting;
+mod folders;
 mod handler;
 mod importing;
 mod journal;
@@ -84,6 +85,8 @@ pub struct Tessera {
     pub account: Option<Box<UserProfile>>,
     pub auth: Auth,
     auth_generation: u64,
+    auth_target: Option<String>,
+    pub moving: bool,
     after_login: Option<(u64, Option<String>)>,
 
     pub run: Option<Run>,
@@ -98,6 +101,8 @@ impl Tessera {
     pub fn new() -> (Self, Task<Message>) {
         let (library, warning) = storage::load();
         let current = library.tabs().first().map(|b| b.id);
+        crate::backend::folders::set(library.folders.clone());
+        let active_account = library.active_account.clone();
         let client_id = account::resolve_client_id();
 
         let mut app = Self {
@@ -144,6 +149,8 @@ impl Tessera {
             account: None,
             auth: Auth::Idle,
             auth_generation: 0,
+            auth_target: active_account.clone(),
+            moving: false,
             after_login: None,
             run: None,
             logs: HashMap::new(),
@@ -164,11 +171,12 @@ impl Tessera {
         if let Some(id) = current {
             tasks.push(app.sync_mods(id, true));
         }
-        tasks.push(Task::run(account::restore(client_id), |step| {
-            Message::Auth(0, step)
-        }));
+        tasks.push(Task::run(
+            account::restore(client_id, active_account),
+            |step| Message::Auth(0, step),
+        ));
         tasks.push(app.load_icons());
-        tasks.push(app.load_avatar());
+        tasks.push(app.load_avatars());
         tasks.push(Task::perform(java::scan(), Message::JavaScanned));
         (app, Task::batch(tasks))
     }
@@ -265,6 +273,6 @@ impl Tessera {
                 self.anims.set(Anim::Switch(id, slug), !before);
             }
         }
-        Task::batch([task, self.load_icons(), self.load_avatar()])
+        Task::batch([task, self.load_icons(), self.load_avatars()])
     }
 }

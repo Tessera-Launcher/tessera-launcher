@@ -2,9 +2,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use lighty_launcher::prelude::AppState;
 use sha2::{Digest, Sha512};
 
+use crate::backend::folders;
 use crate::model::Kind;
 
 pub fn instance_name(build: u64) -> String {
@@ -12,7 +12,7 @@ pub fn instance_name(build: u64) -> String {
 }
 
 pub fn instance_dir(build: u64) -> PathBuf {
-    AppState::data_dir().join(instance_name(build))
+    folders::builds().join(instance_name(build))
 }
 
 pub fn content_dir(build: u64, kind: Kind) -> PathBuf {

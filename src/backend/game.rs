@@ -11,7 +11,7 @@ use lighty_launcher::launch::{InstanceControl, Launch};
 use lighty_launcher::loaders::{Loader as GameLoader, VersionInfo};
 use lighty_launcher::version::VersionBuilder;
 
-use crate::backend::{account, files, java, ping, worker};
+use crate::backend::{account, files, folders, java, ping, worker};
 use crate::model::{Build, Gc, Loader};
 
 #[derive(Debug, Clone)]
@@ -56,12 +56,12 @@ impl Request {
             Loader::NeoForge => GameLoader::NeoForge,
             Loader::Vanilla => GameLoader::Vanilla,
         };
-        VersionBuilder::new(
-            &files::instance_name(self.build),
-            loader,
-            &self.loader_version,
-            &self.mc,
-        )
+        let name = files::instance_name(self.build);
+        let mut version = VersionBuilder::new(&name, loader, &self.loader_version, &self.mc)
+            .with_custom_java_dir(folders::java());
+        version.game_dirs = files::instance_dir(self.build);
+        version.runtime_dir = version.game_dirs.clone();
+        version
     }
 }
 
@@ -76,9 +76,9 @@ fn server_arguments(mc: &str, address: &str) -> Vec<(&'static str, String)> {
 }
 
 fn log_file(build: u64) -> Option<std::fs::File> {
-    let dir = files::instance_dir(build).join("logs");
-    std::fs::create_dir_all(&dir).ok()?;
-    std::fs::File::create(dir.join("tessera-launch.log")).ok()
+    let path = folders::launch_log(build);
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::File::create(path).ok()
 }
 
 #[derive(Default)]
@@ -187,7 +187,7 @@ async fn run(
     ));
     let _ = subscribed.await;
     let _ = sender.unbounded_send(GameEvent::Stage("Проверка аккаунта", None));
-    let profile = account::refreshed(&request.client_id)
+    let profile = account::refreshed(&request.client_id, Some(&profile.uuid))
         .await
         .ok()
         .flatten()

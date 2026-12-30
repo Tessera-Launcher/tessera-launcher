@@ -16,29 +16,36 @@ impl Tessera {
         self.auth_generation += 1;
         self.auth = Auth::Connecting;
         let generation = self.auth_generation;
-        Task::run(account::sign_in(client_id), move |step| {
+        let target = self.auth_target.clone();
+        Task::run(account::sign_in(client_id, target), move |step| {
             Message::Auth(generation, step)
         })
     }
 
     pub fn avatar(&self) -> Option<&image::Handle> {
-        let url = icons::avatar_url(&self.account.as_ref()?.uuid);
-        self.icons.get(&url)?.as_ref()
+        self.account_avatar(&self.account.as_ref()?.uuid)
     }
 
-    pub(super) fn load_avatar(&mut self) -> Task<Message> {
-        let Some(profile) = &self.account else {
-            return Task::none();
-        };
-        let url = icons::avatar_url(&profile.uuid);
-        if self.icons.contains_key(&url) {
-            return Task::none();
+    pub fn account_avatar(&self, uuid: &str) -> Option<&image::Handle> {
+        self.icons.get(&icons::avatar_url(uuid))?.as_ref()
+    }
+
+    pub(super) fn load_avatars(&mut self) -> Task<Message> {
+        let known = self.library.accounts.iter().map(|a| a.uuid.as_str());
+        let signed = self.account.as_ref().map(|p| p.uuid.as_str());
+        let urls: Vec<String> = known.chain(signed).map(icons::avatar_url).collect();
+        let mut tasks = Vec::new();
+        for url in urls {
+            if self.icons.contains_key(&url) {
+                continue;
+            }
+            self.icons.insert(url.clone(), None);
+            let key = url.clone();
+            tasks.push(Task::perform(icons::refresh(url), move |picture| {
+                Message::IconLoaded(key.clone(), picture)
+            }));
         }
-        self.icons.insert(url.clone(), None);
-        let key = url.clone();
-        Task::perform(icons::refresh(url), move |picture| {
-            Message::IconLoaded(key.clone(), picture)
-        })
+        Task::batch(tasks)
     }
 
     pub(super) fn load_icons(&mut self) -> Task<Message> {
@@ -81,15 +88,48 @@ impl Tessera {
         if self.account.is_some() {
             self.page = Page::Settings;
         } else {
+            let active = self.library.active_account.clone();
+            if self.auth_target != active {
+                self.reset_auth(active);
+            }
             self.modal = Some(Modal::Login);
         }
     }
 
-    pub(super) fn sign_out(&mut self) {
-        account::forget();
-        self.account = None;
+    fn reset_auth(&mut self, target: Option<String>) {
+        self.auth_target = target;
         self.auth = Auth::Idle;
         self.auth_generation += 1;
+    }
+
+    pub(super) fn add_account(&mut self) {
+        self.reset_auth(None);
+        self.modal = Some(Modal::Login);
+    }
+
+    pub(super) fn switch_account(&mut self, uuid: String) -> Task<Message> {
+        self.reset_auth(Some(uuid));
+        self.modal = Some(Modal::Login);
+        self.sign_in()
+    }
+
+    pub(super) fn sign_out(&mut self, uuid: String) -> Task<Message> {
+        account::forget(&uuid);
+        let was_active = self.library.remove_account(&uuid);
+        self.save();
+        let signed_in = self.account.as_ref().is_some_and(|p| p.uuid == uuid);
+        if !signed_in && !was_active {
+            return Task::none();
+        }
+        self.account = None;
+        self.reset_auth(None);
+        match self.library.accounts.first().map(|a| a.uuid.clone()) {
+            Some(next) => {
+                self.auth_target = Some(next);
+                self.sign_in()
+            }
+            None => Task::none(),
+        }
     }
 
     pub(super) fn on_auth(&mut self, generation: u64, step: AuthStep) -> Task<Message> {
@@ -100,13 +140,19 @@ impl Tessera {
             AuthStep::Code { code, url } => self.auth = Auth::Code { code, url },
             AuthStep::Done(profile) => {
                 self.auth = Auth::Idle;
+                self.library
+                    .remember_account(&profile.uuid, &profile.username);
+                self.save();
+                self.auth_target = Some(profile.uuid.clone());
                 self.account = Some(profile);
                 if matches!(self.modal, Some(Modal::Login)) {
                     self.modal = None;
                 }
+                let avatars = self.load_avatars();
                 if let Some((build, server)) = self.after_login.take() {
-                    return self.play(build, server);
+                    return Task::batch([avatars, self.play(build, server)]);
                 }
+                return avatars;
             }
             AuthStep::Failed(error) => {
                 let reason = account::explain(&error);
