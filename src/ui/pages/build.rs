@@ -4,7 +4,7 @@ use iced::{Center, Color, Element, Fill};
 use crate::anim::Anim;
 use crate::app::Tessera;
 use crate::backend::java;
-use crate::message::{Message, Tab};
+use crate::message::{Menu, Message, Tab};
 use crate::model::Build;
 use crate::theme::*;
 use crate::ui::pages::{content, overview};
@@ -65,7 +65,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     .height(MORE_HEIGHT)
     .padding(0)
     .style(style::filled(CARD, TEXT_SECONDARY))
-    .on_press(Message::ToggleBuildMenu);
+    .on_press(Message::ToggleMenu(Menu::Build));
 
     let identity = column![
         text(&build.name)
@@ -170,7 +170,7 @@ pub fn menu<'a>(build: &Build) -> Element<'a, Message> {
         .width(Fill)
         .padding([7.0, 10.0])
         .style(style::ghost(TEXT))
-        .on_press(Message::BuildMenu(Box::new(action)))
+        .on_press(Message::MenuAction(Box::new(action)))
     };
     container(column![
         item(
