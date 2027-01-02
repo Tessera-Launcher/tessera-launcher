@@ -34,7 +34,7 @@ use crate::backend::ping::Status;
 use crate::backend::system::Memory;
 use crate::backend::{account, java, storage, versions};
 use crate::message::{Menu, Message, Page, Section, Tab};
-use crate::model::{Kind, Library};
+use crate::model::{Kind, Library, WindowMemory};
 use crate::tabs::TabDrag;
 use crate::ui;
 
@@ -98,13 +98,15 @@ pub struct Tessera {
 
     pub window_full: bool,
     window_position: Option<Point>,
+    restored: Option<WindowMemory>,
     window: Option<window::Id>,
 }
 
 impl Tessera {
     pub fn new() -> (Self, Task<Message>) {
         let (library, warning) = storage::load();
-        let current = library.tabs().first().map(|b| b.id);
+        let current = library.start_build();
+        let restored = library.window;
         crate::backend::folders::set(library.folders.clone());
         let active_account = library.active_account.clone();
         crate::i18n::apply(library.prefs.language);
@@ -162,6 +164,7 @@ impl Tessera {
             run: None,
             logs: HashMap::new(),
             window_full: false,
+            restored,
             window_position: None,
             window: None,
         };
@@ -192,7 +195,7 @@ impl Tessera {
         Theme::custom_with_fn("Tessera", Palette::DARK, |palette| {
             let mut extended = Extended::generate(palette);
             extended.background.weak.color = Color::TRANSPARENT;
-            extended.background.strongest.color = crate::theme::LINE_STRONG;
+            extended.background.strongest.color = crate::theme::BORDER_HOVER;
             extended
         })
     }
@@ -206,6 +209,7 @@ impl Tessera {
             window::Event::Opened { .. } | window::Event::Resized(_) => {
                 Some(Message::WindowChanged(id))
             }
+            window::Event::CloseRequested => Some(Message::Close),
             window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
             window::Event::FileHovered(_) => Some(Message::FileHover(true)),
             window::Event::FilesHoveredLeft => Some(Message::FileHover(false)),
