@@ -1,6 +1,7 @@
 mod builds;
 mod catalog;
 mod content;
+mod diagnostics;
 mod dropping;
 mod exporting;
 mod folders;
@@ -168,6 +169,9 @@ impl Tessera {
             window_position: None,
             window: None,
         };
+        crate::backend::diagnostics::set_level(app.library.prefs.log_level);
+        app.hide_secrets();
+        tracing::info!("Tessera {} started", env!("CARGO_PKG_VERSION"));
         if let Some(warning) = warning {
             app.notify(warning);
         }

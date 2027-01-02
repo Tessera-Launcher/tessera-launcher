@@ -43,6 +43,10 @@ impl Tessera {
                 return Task::batch([shape, self.remember_window(id, full)]);
             }
             Message::WindowSize(size) => self.remember_size(size),
+            Message::SetLogLevel(level) => self.set_log_level(level),
+            Message::OpenLogs => self.open_logs(),
+            Message::ExportReport => return self.export_report(),
+            Message::ReportSaved(result) => self.on_report(result),
             Message::DragWindow => {
                 if let Some(id) = self.window {
                     return window::drag(id);

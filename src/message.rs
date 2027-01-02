@@ -12,7 +12,7 @@ use crate::backend::java::Installed;
 use crate::backend::modrinth::Found;
 use crate::backend::mrpack::ImportEvent;
 use crate::backend::ping::Status;
-use crate::model::{Gc, InstalledMod, Kind, Language, Loader};
+use crate::model::{Gc, InstalledMod, Kind, Language, Loader, LogLevel};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -67,6 +67,10 @@ pub enum Message {
     WindowChanged(window::Id),
     WindowState(window::Id, bool),
     WindowSize(Size),
+    SetLogLevel(LogLevel),
+    OpenLogs,
+    ExportReport,
+    ReportSaved(Result<PathBuf, String>),
     WindowPosition(Option<Point>),
     MonitorSize(window::Id, Option<Size>),
     DragWindow,
