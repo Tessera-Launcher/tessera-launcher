@@ -1,6 +1,7 @@
 pub mod account;
 pub mod avatar;
 pub mod crash;
+pub mod diagnostics;
 pub mod dialog;
 pub mod export;
 pub mod files;

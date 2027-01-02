@@ -215,9 +215,19 @@ pub enum Language {
     English,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LogLevel {
+    Errors,
+    Warnings,
+    #[default]
+    Info,
+    Debug,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
+    pub log_level: LogLevel,
     pub language: Language,
     pub ping_every: u16,
     pub ping_timeout: u8,
@@ -228,6 +238,7 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            log_level: LogLevel::Info,
             language: Language::System,
             ping_every: 60,
             ping_timeout: 3,

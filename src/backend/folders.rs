@@ -51,6 +51,12 @@ pub fn java() -> PathBuf {
     }
 }
 
+pub fn logs() -> PathBuf {
+    chosen()
+        .logs
+        .unwrap_or_else(|| AppState::data_dir().join("logs"))
+}
+
 pub fn launch_log(build: u64) -> PathBuf {
     match chosen().logs {
         Some(logs) => logs.join(format!("build-{build}.log")),
