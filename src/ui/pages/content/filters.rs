@@ -13,7 +13,7 @@ use crate::ui::{icons, style};
 const FILTERS_WIDTH: f32 = 250.0;
 
 fn chip<'a>(label: &'static str, selected: bool, message: Message) -> button::Button<'a, Message> {
-    button(text(word(label)).size(10.5).font(MEDIUM))
+    button(text(word(label)).size(10.5).font(UI))
         .padding([5.0, 8.0])
         .style(style::chip(selected))
         .on_press(message)
@@ -93,6 +93,7 @@ pub(super) fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
         content = content.push(
             button(
                 text(tr!("Сбросить фильтры", "Reset filters"))
+                    .font(UI)
                     .size(10.5)
                     .color(TEXT_SECONDARY),
             )
