@@ -22,7 +22,7 @@ fn section<'a>(title: &'a str, body: Element<'a, Message>) -> Element<'a, Messag
 }
 
 fn action<'a>(label: &'a str, message: Option<Message>) -> Element<'a, Message> {
-    button(text(label).size(11.5).font(SEMIBOLD))
+    button(text(label).size(11.5).font(UI))
         .padding([8.0, 14.0])
         .style(style::filled(BADGE, TEXT))
         .on_press_maybe(message)
@@ -30,7 +30,7 @@ fn action<'a>(label: &'a str, message: Option<Message>) -> Element<'a, Message> 
 }
 
 fn small<'a>(label: &'a str, message: Message) -> Element<'a, Message> {
-    button(text(label).size(11.0).font(MEDIUM))
+    button(text(label).size(11.0).font(UI))
         .padding([5.0, 10.0])
         .style(style::ghost(TEXT))
         .on_press(message)
@@ -44,7 +44,7 @@ fn account_row<'a>(app: &'a Tessera, account: &'a Account) -> Element<'a, Messag
             .map(|handle| head(handle, 32.0)),
         column![
             text(&account.name).size(12.5).font(MEDIUM),
-            text(&account.uuid).size(10.0).font(MONO).color(TEXT_MUTED),
+            text(&account.uuid).size(10.0).color(TEXT_MUTED),
         ]
         .spacing(2.0)
         .width(Fill),
@@ -99,7 +99,7 @@ fn folder_row<'a>(
     let mut line = row![
         column![
             text(title).size(12.0).font(MEDIUM),
-            text(path).size(10.0).font(MONO).color(TEXT_MUTED),
+            text(path).size(10.0).color(TEXT_MUTED),
         ]
         .spacing(2.0)
         .width(Fill),
@@ -232,6 +232,7 @@ where
     T: ToString + PartialEq + Clone + 'a,
 {
     pick_list(options, Some(selected), on_select)
+        .font(UI)
         .width(190.0)
         .text_size(11.5)
         .padding([7.0, 10.0])
