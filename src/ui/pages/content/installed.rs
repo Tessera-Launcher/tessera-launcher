@@ -96,7 +96,7 @@ fn installed_card<'a>(
         );
     } else if item.file.is_none() && !crate::backend::files::is_local(&item.slug) {
         actions.push(
-            button(text(tr!("Скачать", "Download")).size(10.0).font(SEMIBOLD))
+            button(text(tr!("Скачать", "Download")).size(10.0).font(UI))
                 .padding([4.0, 8.0])
                 .style(style::filled(BADGE, TEXT))
                 .on_press(Message::Install(item.kind, item.slug.clone()))
@@ -107,7 +107,7 @@ fn installed_card<'a>(
             button(
                 text(trf!("Обновить до {version}", "Update to {version}"))
                     .size(10.0)
-                    .font(SEMIBOLD),
+                    .font(UI),
             )
             .padding([4.0, 8.0])
             .style(style::filled(BADGE, TEXT))
