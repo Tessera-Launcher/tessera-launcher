@@ -74,7 +74,7 @@ pub fn icon_button<'a>(data: &'static [u8], size: f32, on_press: Message) -> But
 pub fn labelled<'a>(data: &'static [u8], label: &'a str, color: Color) -> Element<'a, Message> {
     row![
         icon(data, 12.0, color),
-        text(label).size(11.5).font(SEMIBOLD).color(color),
+        text(label).size(11.5).font(UI).color(color),
     ]
     .spacing(6.0)
     .align_y(Center)
@@ -82,7 +82,7 @@ pub fn labelled<'a>(data: &'static [u8], label: &'a str, color: Color) -> Elemen
 }
 
 pub fn badge<'a>(label: impl text::IntoFragment<'a>) -> Element<'a, Message> {
-    container(text(label).size(9.5).font(MONO).color(TEXT_SECONDARY))
+    container(text(label).size(9.5).color(TEXT_SECONDARY))
         .padding([2.0, 6.0])
         .style(style::boxed(BADGE, Color::TRANSPARENT, 4.0))
         .into()
