@@ -93,6 +93,13 @@ impl Tessera {
             None => tr!("[Tessera] Запуск игры", "[Tessera] Launching the game").to_string(),
         };
         let profile = (**profile).clone();
+        tracing::info!(
+            "Launching build {id}: {} {:?} {}",
+            request.mc,
+            request.loader,
+            request.loader_version
+        );
+        tracing::debug!("Memory {} GB, GC {:?}", request.memory_gb, request.gc);
         self.log(id, line);
         let (events, cancel) = game::launch(request, profile);
         if let Some(run) = &mut self.run {
@@ -142,6 +149,7 @@ impl Tessera {
             }
             GameEvent::Exited(code) => {
                 let run = self.run.take();
+                tracing::info!("Game of build {build} closed with {code:?}");
                 let shown = code.map_or(tr!("неизвестен", "unknown").into(), |c| {
                     c.to_string()
                 });
@@ -187,6 +195,7 @@ impl Tessera {
         let Some(name) = self.build(build).map(|b| b.name.clone()) else {
             return;
         };
+        tracing::error!("{title}, build {build}: {reason}");
         self.record(title, name.clone(), false);
         self.notify(format!("{}: {name}", crate::i18n::word(title)));
         if self.modal.is_none() {

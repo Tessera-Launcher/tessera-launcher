@@ -5,6 +5,7 @@ use crate::model::Activity;
 impl Tessera {
     pub(super) fn notify(&mut self, text: impl Into<String>) {
         let text = text.into();
+        tracing::info!("{text}");
         self.toast = Some((text.clone(), 40));
         self.notifications.push(text);
         if !self.notifications_open {

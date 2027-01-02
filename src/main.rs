@@ -21,6 +21,7 @@ pub const MIN_SIZE: Size = Size::new(1000.0, 580.0);
 
 fn main() -> anyhow::Result<()> {
     AppState::init("Tessera")?;
+    backend::diagnostics::init();
     let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
     app::set_offset(offset);
 

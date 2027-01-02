@@ -143,6 +143,7 @@ impl Tessera {
                 self.library
                     .remember_account(&profile.uuid, &profile.username);
                 self.save();
+                self.hide_secrets();
                 self.auth_target = Some(profile.uuid.clone());
                 self.account = Some(profile);
                 if matches!(self.modal, Some(Modal::Login)) {
@@ -156,6 +157,7 @@ impl Tessera {
             }
             AuthStep::Failed(error) => {
                 let reason = account::explain(&error);
+                tracing::warn!("Sign-in failed: {error}");
                 self.auth = Auth::Error(reason.clone());
                 self.notify(trf!(
                     "Вход не выполнен. {reason}",
