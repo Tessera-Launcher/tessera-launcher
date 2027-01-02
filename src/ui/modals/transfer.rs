@@ -20,7 +20,7 @@ pub(super) fn export<'a>(
                 .height(20.0)
                 .padding(0)
                 .style(move |_, _| button::Style {
-                    background: Some(if on { HOVER } else { INPUT }.into()),
+                    background: Some(if on { HOVER } else { INSET }.into()),
                     text_color: TEXT,
                     border: iced::Border {
                         color: TEXT_MUTED,
@@ -42,7 +42,7 @@ pub(super) fn export<'a>(
                 input(tr!("путь к файлу .mrpack", "path to the .mrpack file"), path, Message::ExportPath, Message::Export),
                 button(text(tr!("Обзор…", "Browse…")).size(11.5).font(UI))
                     .padding([9.0, 12.0])
-                    .style(style::filled(CARD, TEXT))
+                    .style(style::filled(SURFACE, TEXT))
                     .on_press(Message::PickExport),
             ]
             .spacing(8.0),

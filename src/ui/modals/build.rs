@@ -136,7 +136,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
                 )
                 .width(Fill)
                 .padding(9.0)
-                .style(style::boxed(CARD, Color::TRANSPARENT, 7.0)),
+                .style(style::boxed(SURFACE, Color::TRANSPARENT, 7.0)),
             ));
         }
         None => {

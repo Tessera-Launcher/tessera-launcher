@@ -28,7 +28,7 @@ pub(super) fn frame<'a>(
         container(footer).padding([12.0, 16.0]),
     ])
     .width(WIDTH)
-    .style(style::floating(MODAL, LINE, 12.0))
+    .style(style::floating(ELEVATED, BORDER, 12.0))
     .into()
 }
 
@@ -88,7 +88,7 @@ pub(super) fn buttons<'a>(
         .push(
             button(text(tr!("Отмена", "Cancel")).size(11.5).font(UI))
                 .padding([8.0, 12.0])
-                .style(style::filled(CARD, TEXT))
+                .style(style::filled(SURFACE, TEXT))
                 .on_press(Message::CloseModal),
         )
         .push(

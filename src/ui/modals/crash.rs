@@ -30,7 +30,7 @@ pub(super) fn crash<'a>(
     let secondary = |label: &'static str, message: Message| {
         button(text(label).size(11.5).font(UI))
             .padding([8.0, 12.0])
-            .style(style::filled(CARD, TEXT))
+            .style(style::filled(SURFACE, TEXT))
             .on_press(message)
     };
     let footer = row![

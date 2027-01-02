@@ -53,7 +53,7 @@ pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
                 container(text(code).size(24.0).font(BOLD))
                     .center_x(Fill)
                     .padding(10.0)
-                    .style(style::boxed(INPUT, Color::TRANSPARENT, 8.0)),
+                    .style(style::boxed(INSET, Color::TRANSPARENT, 8.0)),
                 row![
                     text(url).size(11.0).color(TEXT_MUTED).width(Fill),
                     button(
@@ -62,7 +62,7 @@ pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
                             .size(11.0)
                     )
                     .padding([6.0, 10.0])
-                    .style(style::filled(CARD, TEXT))
+                    .style(style::filled(SURFACE, TEXT))
                     .on_press(Message::Copy(code.clone())),
                 ]
                 .spacing(8.0)
