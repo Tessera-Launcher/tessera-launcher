@@ -64,6 +64,7 @@ pub(super) fn choice<'a>(
 ) -> Element<'a, Message> {
     let selected = (!selected.is_empty()).then(|| selected.to_string());
     pick_list(options, selected, change)
+        .font(UI)
         .width(Fill)
         .text_size(12.0)
         .padding(9.0)
@@ -85,13 +86,13 @@ pub(super) fn buttons<'a>(
     content
         .push(Space::new().width(Fill))
         .push(
-            button(text(tr!("Отмена", "Cancel")).size(11.5).font(MEDIUM))
+            button(text(tr!("Отмена", "Cancel")).size(11.5).font(UI))
                 .padding([8.0, 12.0])
                 .style(style::filled(CARD, TEXT))
                 .on_press(Message::CloseModal),
         )
         .push(
-            button(text(confirm).size(11.5).font(SEMIBOLD))
+            button(text(confirm).size(11.5).font(UI))
                 .padding([8.0, 12.0])
                 .style(style::primary)
                 .on_press_maybe(message),
