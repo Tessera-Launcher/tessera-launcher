@@ -46,7 +46,7 @@ pub fn line<'a>() -> Element<'a, Message> {
     container(Space::new())
         .width(Fill)
         .height(1.0)
-        .style(style::solid(LINE))
+        .style(style::solid(BORDER))
         .into()
 }
 
@@ -54,7 +54,7 @@ pub fn vline<'a>(height: impl Into<Length>) -> Element<'a, Message> {
     container(Space::new())
         .width(1.0)
         .height(height)
-        .style(style::solid(LINE))
+        .style(style::solid(BORDER))
         .into()
 }
 
@@ -235,7 +235,7 @@ pub fn letters<'a>(name: &str, size: f32) -> Element<'a, Message> {
         text(initials)
             .size(size * 0.29)
             .font(BOLD)
-            .color(Color::from_rgb8(0xc8, 0xc8, 0xc8))
+            .color(TEXT_TILE)
             .into(),
         size,
         (0x2b2c2c, 0x1f2020),
@@ -307,11 +307,7 @@ pub fn search<'a>(
 }
 
 pub fn mix(from: Color, to: Color, t: f32) -> Color {
-    let from = if from.a == 0.0 {
-        Color { a: 0.0, ..to }
-    } else {
-        from
-    };
+    let from = if from.a == 0.0 { alpha(to, 0.0) } else { from };
     let lerp = |a: f32, b: f32| a + (b - a) * t;
     Color {
         r: lerp(from.r, to.r),
@@ -331,9 +327,8 @@ pub fn hover<'a>(key: Anim, content: impl Into<Element<'a, Message>>) -> Element
 pub fn switch<'a>(t: f32, width: f32, height: f32, on_press: Message) -> Element<'a, Message> {
     let knob = height - if height > 17.0 { 6.0 } else { 5.0 };
     let gap = (height - knob) / 2.0;
-    let gray = |a: f32| Color::from_rgba8(0x96, 0x96, 0x96, a);
-    let track = mix(gray(0.14), gray(0.28), t);
-    let color = mix(TEXT_MUTED, PRIMARY, t);
+    let track = mix(alpha(NEUTRAL, 0.14), alpha(NEUTRAL, 0.28), t);
+    let color = mix(TEXT_MUTED, ACCENT, t);
     let circle = container(Space::new())
         .width(knob)
         .height(knob)

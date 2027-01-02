@@ -39,10 +39,7 @@ pub fn floating(
 ) -> impl Fn(&Theme) -> container::Style {
     move |theme| container::Style {
         shadow: Shadow {
-            color: Color {
-                a: 0.5,
-                ..Color::BLACK
-            },
+            color: alpha(Color::BLACK, 0.5),
             offset: Vector::new(0.0, 8.0),
             blur_radius: 24.0,
         },
@@ -95,20 +92,20 @@ pub fn filled(background: Color, text: Color) -> impl Fn(&Theme, button::Status)
 
 pub fn primary(_: &Theme, status: button::Status) -> button::Style {
     let background = match status {
-        button::Status::Hovered | button::Status::Pressed => PRIMARY_HOVER,
-        button::Status::Disabled => Color { a: 0.4, ..PRIMARY },
-        button::Status::Active => PRIMARY,
+        button::Status::Hovered | button::Status::Pressed => ACCENT_HOVER,
+        button::Status::Disabled => alpha(ACCENT, 0.4),
+        button::Status::Active => ACCENT,
     };
-    plain(Some(background), PRIMARY_INK, 8.0)
+    plain(Some(background), ACCENT_INK, 8.0)
 }
 
 pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let mut style = text_input::default(theme, status);
     let focused = matches!(status, text_input::Status::Focused { .. });
-    style.background = INPUT.into();
+    style.background = INSET.into();
     style.border = Border {
         color: if focused {
-            LINE_STRONG
+            BORDER_HOVER
         } else {
             Color::TRANSPARENT
         },
@@ -118,7 +115,7 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     style.icon = TEXT_MUTED;
     style.placeholder = TEXT_MUTED;
     style.value = TEXT;
-    style.selection = LINE_STRONG;
+    style.selection = BORDER_HOVER;
     style
 }
 
@@ -135,7 +132,7 @@ pub fn dropdown(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
 
 pub fn select(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     let mut style = dropdown(theme, status);
-    style.background = INPUT.into();
+    style.background = INSET.into();
     style.text_color = TEXT;
     style
 }
@@ -156,7 +153,7 @@ pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
         background: None,
         border: iced::border::rounded(3.0),
         scroller: scrollable::Scroller {
-            background: if active { TEXT_MUTED } else { LINE_STRONG }.into(),
+            background: if active { TEXT_MUTED } else { BORDER_HOVER }.into(),
             border: iced::border::rounded(3.0),
         },
     };
@@ -169,12 +166,12 @@ pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
 
 pub fn options(theme: &Theme) -> menu::Style {
     let mut style = menu::default(theme);
-    style.background = CARD.into();
+    style.background = SURFACE.into();
     style.text_color = TEXT_SECONDARY;
     style.selected_text_color = TEXT;
     style.selected_background = SELECTED.into();
     style.border = Border {
-        color: LINE_STRONG,
+        color: BORDER_HOVER,
         width: 1.0,
         radius: 8.0.into(),
     };
@@ -183,9 +180,9 @@ pub fn options(theme: &Theme) -> menu::Style {
 
 pub fn memory_slider(theme: &Theme, status: slider::Status) -> slider::Style {
     let mut style = slider::default(theme, status);
-    style.rail.backgrounds = (PRIMARY.into(), LINE_STRONG.into());
+    style.rail.backgrounds = (ACCENT.into(), BORDER_HOVER.into());
     style.handle.shape = slider::HandleShape::Circle { radius: 7.0 };
-    style.handle.background = PRIMARY.into();
+    style.handle.background = ACCENT.into();
     style.handle.border_width = 0.0;
     style
 }
