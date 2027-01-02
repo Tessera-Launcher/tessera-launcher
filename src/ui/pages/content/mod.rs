@@ -80,15 +80,11 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                 "This build is Vanilla, mods and shaders don't work on it."
             ),
             Some(
-                button(
-                    text(tr!("Новая сборка", "New build"))
-                        .size(12.0)
-                        .font(SEMIBOLD),
-                )
-                .padding([8.0, 14.0])
-                .style(style::primary)
-                .on_press(Message::NewBuild)
-                .into(),
+                button(text(tr!("Новая сборка", "New build")).size(12.0).font(UI))
+                    .padding([8.0, 14.0])
+                    .style(style::primary)
+                    .on_press(Message::NewBuild)
+                    .into(),
             ),
         ),
         Section::Installed => scroll(container(installed(app, build)).padding(RIGHT_GAP))
@@ -101,7 +97,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let mut kinds = row![].spacing(6.0);
     for value in Kind::CONTENT {
         kinds = kinds.push(
-            button(text(value.label()).size(11.5).font(MEDIUM))
+            button(text(value.label()).size(11.5).font(UI))
                 .padding([5.0, 11.0])
                 .style(style::chip(value == kind))
                 .on_press(Message::ContentKind(value)),
@@ -122,6 +118,7 @@ fn dropdown<'a>(
     pick_list(shown, Some(Shown(selected)), move |choice: Shown| {
         on_select(choice.0)
     })
+    .font(UI)
     .width(word(selected).chars().count() as f32 * 6.4 + 30.0)
     .handle(pick_list::Handle::Static(pick_list::Icon {
         font: REGULAR,
