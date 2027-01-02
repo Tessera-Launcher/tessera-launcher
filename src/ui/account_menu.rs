@@ -90,7 +90,7 @@ fn item<'a>(
 ) -> Element<'a, Message> {
     let content = row![
         container(icon(glyph, 13.0, color)).center_x(AVATAR),
-        text(label).size(11.5).font(MEDIUM),
+        text(label).size(11.5).font(UI),
     ]
     .spacing(9.0)
     .align_y(Center);
