@@ -13,7 +13,7 @@ use crate::ui::{icons, style};
 pub fn title<'a>(label: &'a str, kicker: &'a str) -> Element<'a, Message> {
     row![
         text(label).size(12.0).font(SEMIBOLD),
-        text(kicker).size(9.0).font(MONO).color(TEXT_MUTED),
+        text(kicker).size(9.0).color(TEXT_MUTED),
     ]
     .spacing(7.0)
     .align_y(Center)
@@ -21,7 +21,7 @@ pub fn title<'a>(label: &'a str, kicker: &'a str) -> Element<'a, Message> {
 }
 
 fn link<'a>(label: &'a str, message: Message) -> Element<'a, Message> {
-    button(text(label).size(11.0))
+    button(text(label).font(UI).size(11.0))
         .padding([3.0, 6.0])
         .style(style::ghost(TEXT_SECONDARY))
         .on_press(message)
@@ -72,7 +72,7 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                     crate::ui::widgets::icon(icons::CLOCK, 11.0, WARN),
                     text(trf!("Обновить · {updates}", "Update · {updates}"))
                         .size(10.5)
-                        .font(MONO),
+                        .font(UI),
                 ]
                 .spacing(6.0)
                 .align_y(Center),
@@ -145,7 +145,7 @@ fn module_row<'a>(
         logo(app, item.icon_url.as_deref(), &item.name, 28.0, 1.0),
         column![
             text(&item.name).size(12.0).font(SEMIBOLD),
-            text(meta).size(10.0).font(MONO).color(TEXT_MUTED),
+            text(meta).size(10.0).color(TEXT_MUTED),
         ]
         .spacing(2.0)
         .width(Fill),
@@ -157,7 +157,7 @@ fn module_row<'a>(
         .contains_key(&(build.id, item.kind, item.slug.clone()))
     {
         content = content.push(
-            container(text("Update").size(9.5).font(MONO).color(WARN))
+            container(text("Update").size(9.5).color(WARN))
                 .padding([2.0, 6.0])
                 .style(style::boxed(
                     Color { a: 0.09, ..WARN },
@@ -221,11 +221,11 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
                     server_tile(app, &server.address, 30.0, 1.0),
                     column![
                         text(&server.address).size(11.5).font(MEDIUM),
-                        text(note).size(10.0).font(MONO).color(TEXT_MUTED),
+                        text(note).size(10.0).color(TEXT_MUTED),
                     ]
                     .spacing(2.0)
                     .width(Fill),
-                    button(text(tr!("Войти", "Join")).size(10.5).font(MEDIUM))
+                    button(text(tr!("Войти", "Join")).size(10.5).font(UI))
                         .padding([4.0, 9.0])
                         .style(style::ghost(PRIMARY))
                         .on_press(Message::Join(server.address.clone())),
@@ -259,7 +259,6 @@ fn activity(app: &Tessera) -> Element<'_, Message> {
             row![
                 text(clock(entry.time))
                     .size(9.5)
-                    .font(MONO)
                     .color(TEXT_MUTED)
                     .width(34.0),
                 text(crate::i18n::word(&entry.text))
