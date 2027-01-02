@@ -2,6 +2,7 @@ use iced::{Point, Size, Task, window};
 
 use super::{Modal, Tessera};
 use crate::message::Message;
+use crate::model::WindowMemory;
 use crate::{backend, ui};
 
 impl Tessera {
@@ -27,6 +28,32 @@ impl Tessera {
             .chain(window::monitor_size(id).map(move |size| Message::MonitorSize(id, size)))
     }
 
+    pub(super) fn remember_window(&mut self, id: window::Id, full: bool) -> Task<Message> {
+        if !full {
+            return window::size(id).map(Message::WindowSize);
+        }
+        if let Some(window) = &mut self.library.window {
+            window.maximized = true;
+        } else {
+            self.library.window = Some(WindowMemory {
+                width: crate::INITIAL_SIZE.width,
+                height: crate::INITIAL_SIZE.height,
+                maximized: true,
+            });
+        }
+        Task::none()
+    }
+
+    pub(super) fn remember_size(&mut self, size: Size) {
+        if size.width > 0.0 && size.height > 0.0 {
+            self.library.window = Some(WindowMemory {
+                width: size.width,
+                height: size.height,
+                maximized: false,
+            });
+        }
+    }
+
     pub(super) fn open_target(&mut self, target: &str) {
         if let Err(error) = backend::open(target) {
             self.notify(trf!(
@@ -50,6 +77,12 @@ impl Tessera {
     }
 
     pub(super) fn on_monitor_size(&mut self, id: window::Id, monitor: Size) -> Task<Message> {
+        if self
+            .restored
+            .is_some_and(|w| w.width <= monitor.width && w.height <= monitor.height)
+        {
+            return Task::none();
+        }
         const MARGIN: f32 = 28.0;
         let scale = crate::UI_SCALE;
         let min = Size::new(

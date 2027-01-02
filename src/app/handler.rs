@@ -39,8 +39,10 @@ impl Tessera {
             Message::WindowChanged(id) => return Self::sync_window(id),
             Message::WindowState(id, full) => {
                 self.window_full = full;
-                return window::run(id, move |handle| shape::apply(handle, !full)).discard();
+                let shape = window::run(id, move |handle| shape::apply(handle, !full)).discard();
+                return Task::batch([shape, self.remember_window(id, full)]);
             }
+            Message::WindowSize(size) => self.remember_size(size),
             Message::DragWindow => {
                 if let Some(id) = self.window {
                     return window::drag(id);
@@ -65,6 +67,7 @@ impl Tessera {
             }
             Message::Close => {
                 if !self.moving {
+                    self.save();
                     return iced::exit();
                 }
                 self.notify(tr!(
