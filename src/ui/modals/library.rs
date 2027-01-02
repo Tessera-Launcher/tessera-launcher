@@ -4,6 +4,7 @@ use iced::{Element, Fill};
 use super::common::{buttons, field, frame, input};
 use crate::app::Tessera;
 use crate::message::Message;
+use crate::theme::*;
 use crate::ui::style;
 
 pub(super) fn group<'a>(name: &'a str) -> Element<'a, Message> {
@@ -42,6 +43,7 @@ pub(super) fn server<'a>(app: &'a Tessera, address: &'a str, build: u64) -> Elem
         field(
             tr!("Запускать со сборкой", "Launch with build"),
             pick_list(names, selected, Message::ServerBuild)
+                .font(UI)
                 .width(Fill)
                 .text_size(12.0)
                 .padding(9.0)
