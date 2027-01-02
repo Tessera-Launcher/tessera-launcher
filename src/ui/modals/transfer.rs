@@ -40,7 +40,7 @@ pub(super) fn export<'a>(
             tr!("Куда сохранить", "Save to"),
             row![
                 input(tr!("путь к файлу .mrpack", "path to the .mrpack file"), path, Message::ExportPath, Message::Export),
-                button(text(tr!("Обзор…", "Browse…")).size(11.5).font(MEDIUM))
+                button(text(tr!("Обзор…", "Browse…")).size(11.5).font(UI))
                     .padding([9.0, 12.0])
                     .style(style::filled(CARD, TEXT))
                     .on_press(Message::PickExport),
@@ -73,7 +73,7 @@ pub(super) fn export<'a>(
 
 pub(super) fn import(path: &str) -> Element<'_, Message> {
     let action = |label: &'static str, message: Option<Message>| {
-        button(text(label).size(12.0).font(SEMIBOLD))
+        button(text(label).size(12.0).font(UI))
             .padding([8.0, 14.0])
             .style(style::primary)
             .on_press_maybe(message)
@@ -102,7 +102,7 @@ pub(super) fn import(path: &str) -> Element<'_, Message> {
     .spacing(12.0);
     let footer = row![
         Space::new().width(Fill),
-        button(text(tr!("Отмена", "Cancel")).size(12.0).font(MEDIUM))
+        button(text(tr!("Отмена", "Cancel")).size(12.0).font(UI))
             .padding([8.0, 14.0])
             .style(style::chip(false))
             .on_press(Message::CloseModal),
