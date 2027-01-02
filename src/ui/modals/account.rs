@@ -55,15 +55,15 @@ pub(super) fn login(app: &Tessera) -> Element<'_, Message> {
                     .padding(10.0)
                     .style(style::boxed(INPUT, Color::TRANSPARENT, 8.0)),
                 row![
-                    text(url)
-                        .size(11.0)
-                        .font(MONO)
-                        .color(TEXT_MUTED)
-                        .width(Fill),
-                    button(text(tr!("Скопировать код", "Copy code")).size(11.0))
-                        .padding([6.0, 10.0])
-                        .style(style::filled(CARD, TEXT))
-                        .on_press(Message::Copy(code.clone())),
+                    text(url).size(11.0).color(TEXT_MUTED).width(Fill),
+                    button(
+                        text(tr!("Скопировать код", "Copy code"))
+                            .font(UI)
+                            .size(11.0)
+                    )
+                    .padding([6.0, 10.0])
+                    .style(style::filled(CARD, TEXT))
+                    .on_press(Message::Copy(code.clone())),
                 ]
                 .spacing(8.0)
                 .align_y(Center),
