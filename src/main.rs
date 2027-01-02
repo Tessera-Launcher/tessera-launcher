@@ -46,12 +46,12 @@ fn main() -> anyhow::Result<()> {
             resizable: true,
             ..Default::default()
         })
-        .font(include_bytes!("../assets/fonts/Inter-Regular.otf").as_slice())
-        .font(include_bytes!("../assets/fonts/Inter-Medium.otf").as_slice())
-        .font(include_bytes!("../assets/fonts/Inter-SemiBold.otf").as_slice())
-        .font(include_bytes!("../assets/fonts/Inter-Bold.otf").as_slice())
-        .font(include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf").as_slice())
-        .font(include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/Geist-Regular.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/Geist-Medium.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/Geist-SemiBold.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/Geist-Bold.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/GolosUI-Medium.ttf").as_slice())
+        .font(include_bytes!("../assets/fonts/GolosUI-Bold.ttf").as_slice())
         .default_font(theme::REGULAR)
         .run()?;
     Ok(())
