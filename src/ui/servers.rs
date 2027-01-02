@@ -100,7 +100,6 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
         info = info.push(
             text(details(app, server, ping))
                 .size(9.5)
-                .font(MONO)
                 .color(TEXT_MUTED)
                 .wrapping(text::Wrapping::None),
         );
