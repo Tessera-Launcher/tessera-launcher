@@ -98,7 +98,7 @@ fn pager<'a>(app: &'a Tessera) -> Element<'a, Message> {
         let color = if message.is_some() { TEXT } else { TEXT_MUTED };
         button(text(label).size(11.5).font(UI).color(color))
             .padding([6.0, 14.0])
-            .style(style::filled(CARD, color))
+            .style(style::filled(SURFACE, color))
             .on_press_maybe(message)
     };
     let previous = (app.pages.len() > 1).then_some(Message::PreviousPage);

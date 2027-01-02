@@ -71,7 +71,7 @@ pub(super) fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> El
         .height(CARD_HEIGHT)
         .padding([12.0, 14.0])
         .style(style::boxed(
-            mix(CARD, CARD_HOVER, data.hover),
+            mix(SURFACE, SURFACE_HOVER, data.hover),
             Color::TRANSPARENT,
             12.0,
         ));
@@ -95,8 +95,7 @@ pub(super) fn delete_button<'a>(on_press: Message) -> Element<'a, Message> {
     .height(26.0)
     .padding(0)
     .style(|_, status| button::Style {
-        background: (status == button::Status::Hovered)
-            .then_some(Color { a: 0.14, ..DANGER }.into()),
+        background: (status == button::Status::Hovered).then_some(alpha(DANGER, 0.14).into()),
         border: iced::border::rounded(6.0),
         ..Default::default()
     })

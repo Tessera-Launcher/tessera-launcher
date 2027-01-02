@@ -30,7 +30,7 @@ pub fn packs(app: &Tessera) -> Element<'_, Message> {
             TEXT
         ))
         .padding([8.0, 12.0])
-        .style(style::filled(CARD, TEXT))
+        .style(style::filled(SURFACE, TEXT))
         .on_press(Message::OpenImport),
     ]
     .spacing(10.0)
@@ -67,6 +67,6 @@ pub fn import_banner(progress: &str) -> Element<'_, Message> {
     )
     .width(Fill)
     .padding([9.0, 12.0])
-    .style(style::boxed(CARD, Color::TRANSPARENT, 8.0))
+    .style(style::boxed(SURFACE, Color::TRANSPARENT, 8.0))
     .into()
 }

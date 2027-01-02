@@ -35,7 +35,7 @@ fn panel<'a>(
     container(column![container(head).height(26.0).center_y(26.0), line(), body].spacing(9.0))
         .width(Fill)
         .padding([13.0, 14.0])
-        .style(style::boxed(CARD, Color::TRANSPARENT, 11.0))
+        .style(style::boxed(SURFACE, Color::TRANSPARENT, 11.0))
 }
 
 pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
@@ -79,7 +79,7 @@ fn modules<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             )
             .padding([5.0, 10.0])
             .style(|_, _| iced::widget::button::Style {
-                background: Some(Color { a: 0.09, ..WARN }.into()),
+                background: Some(alpha(WARN, 0.09).into()),
                 text_color: WARN,
                 border: iced::border::rounded(7.0),
                 ..Default::default()
@@ -159,11 +159,7 @@ fn module_row<'a>(
         content = content.push(
             container(text("Update").size(9.5).color(WARN))
                 .padding([2.0, 6.0])
-                .style(style::boxed(
-                    Color { a: 0.09, ..WARN },
-                    Color::TRANSPARENT,
-                    4.0,
-                )),
+                .style(style::boxed(alpha(WARN, 0.09), Color::TRANSPARENT, 4.0)),
         );
     }
     let slug = item.slug.clone();
@@ -227,7 +223,7 @@ fn quick_server(app: &Tessera) -> Element<'_, Message> {
                     .width(Fill),
                     button(text(tr!("Войти", "Join")).size(10.5).font(UI))
                         .padding([4.0, 9.0])
-                        .style(style::ghost(PRIMARY))
+                        .style(style::ghost(ACCENT))
                         .on_press(Message::Join(server.address.clone())),
                 ]
                 .spacing(8.0)

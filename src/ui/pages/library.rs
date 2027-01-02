@@ -15,7 +15,6 @@ use crate::ui::widgets::{
 use crate::ui::{icons, style};
 
 const COLUMNS: usize = 3;
-const SOLID: Color = Color::from_rgb8(0x8d, 0x90, 0x8d);
 
 fn plural<'a>(count: usize, one: &'a str, few: &'a str, many: &'a str) -> &'a str {
     match (count % 10, count % 100) {
@@ -51,7 +50,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         Space::new().width(Fill),
         button(labelled(icons::FOLDER, tr!("Группа", "Group"), TEXT))
             .padding([8.0, 12.0])
-            .style(style::filled(CARD, TEXT))
+            .style(style::filled(SURFACE, TEXT))
             .on_press(Message::NewGroup),
         button(labelled(
             icons::DOWNLOAD,
@@ -59,7 +58,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             TEXT
         ))
         .padding([8.0, 12.0])
-        .style(style::filled(CARD, TEXT))
+        .style(style::filled(SURFACE, TEXT))
         .on_press(Message::Open(Page::Packs)),
         button(labelled(
             icons::FOLDER,
@@ -67,12 +66,12 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             TEXT
         ))
         .padding([8.0, 12.0])
-        .style(style::filled(CARD, TEXT))
+        .style(style::filled(SURFACE, TEXT))
         .on_press(Message::OpenImport),
         button(labelled(
             icons::PLUS,
             tr!("Новая сборка", "New build"),
-            PRIMARY_INK
+            ACCENT_INK
         ))
         .padding([8.0, 14.0])
         .style(style::primary)
@@ -194,9 +193,9 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             if running { icons::STOP } else { icons::PLAY },
             10.0,
             if solid {
-                PRIMARY_INK
+                ACCENT_INK
             } else {
-                mix(PRIMARY, PRIMARY_INK, t)
+                mix(ACCENT, ACCENT_INK, t)
             },
         ))
         .center_x(Fill)
@@ -257,7 +256,7 @@ fn card<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .width(Fill)
             .padding(12.0)
             .style(style::boxed(
-                mix(CARD, CARD_HOVER, lit),
+                mix(SURFACE, SURFACE_HOVER, lit),
                 Color::TRANSPARENT,
                 10.0,
             )),

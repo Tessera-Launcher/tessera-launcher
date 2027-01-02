@@ -17,7 +17,7 @@ fn section<'a>(title: &'a str, body: Element<'a, Message>) -> Element<'a, Messag
     container(column![text(title).size(13.0).font(SEMIBOLD), body].spacing(12.0))
         .width(Fill)
         .padding(18.0)
-        .style(style::boxed(CARD, Color::TRANSPARENT, 10.0))
+        .style(style::boxed(SURFACE, Color::TRANSPARENT, 10.0))
         .into()
 }
 
@@ -52,7 +52,7 @@ fn account_row<'a>(app: &'a Tessera, account: &'a Account) -> Element<'a, Messag
     .spacing(12.0)
     .align_y(Center);
     line = line.push(if active {
-        Element::from(text(tr!("Активный", "Active")).size(11.0).color(PRIMARY))
+        Element::from(text(tr!("Активный", "Active")).size(11.0).color(ACCENT))
     } else {
         action(
             tr!("Выбрать", "Select"),

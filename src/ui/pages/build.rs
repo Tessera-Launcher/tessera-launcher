@@ -26,9 +26,9 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     let play: Element<'a, Message> = match &app.run {
         Some(run) if run.request.build == build.id => {
             let label = if run.pid.is_some() {
-                labelled(icons::STOP, tr!("Остановить", "Stop"), PRIMARY_INK)
+                labelled(icons::STOP, tr!("Остановить", "Stop"), ACCENT_INK)
             } else {
-                labelled(icons::X, tr!("Отменить", "Cancel"), PRIMARY_INK)
+                labelled(icons::X, tr!("Отменить", "Cancel"), ACCENT_INK)
             };
             button(container(label).center(Fill))
                 .width(Fill)
@@ -38,15 +38,15 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                 .on_press_maybe((!run.stopping || run.pid.is_some()).then_some(Message::Stop))
                 .into()
         }
-        _ => button(
-            container(labelled(icons::PLAY, tr!("Играть", "Play"), PRIMARY_INK)).center(Fill),
-        )
-        .width(Fill)
-        .height(PLAY_HEIGHT)
-        .padding(0)
-        .style(style::primary)
-        .on_press(Message::Play(build.id))
-        .into(),
+        _ => {
+            button(container(labelled(icons::PLAY, tr!("Играть", "Play"), ACCENT_INK)).center(Fill))
+                .width(Fill)
+                .height(PLAY_HEIGHT)
+                .padding(0)
+                .style(style::primary)
+                .on_press(Message::Play(build.id))
+                .into()
+        }
     };
 
     let more = button(
@@ -64,7 +64,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
     .width(Fill)
     .height(MORE_HEIGHT)
     .padding(0)
-    .style(style::filled(CARD, TEXT_SECONDARY))
+    .style(style::filled(SURFACE, TEXT_SECONDARY))
     .on_press(Message::ToggleMenu(Menu::Build));
 
     let identity = column![
@@ -116,7 +116,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                     .girth(4.0)
                     .style(|_| progress_bar::Style {
                         background: BADGE.into(),
-                        bar: PRIMARY.into(),
+                        bar: ACCENT.into(),
                         border: iced::border::rounded(2.0),
                     }),
             ]
@@ -188,7 +188,7 @@ pub fn menu<'a>(build: &Build) -> Element<'a, Message> {
     ])
     .width(172.0)
     .padding(4.0)
-    .style(style::floating(CARD, LINE_STRONG, 9.0))
+    .style(style::floating(SURFACE, BORDER_HOVER, 9.0))
     .into()
 }
 
@@ -231,7 +231,7 @@ fn tab<'a>(
     if let Some(count) = count {
         content = content.push(badge(count.to_string()));
     }
-    let underline = if active { PRIMARY } else { Color::TRANSPARENT };
+    let underline = if active { ACCENT } else { Color::TRANSPARENT };
     let button = button(content)
         .height(29.0)
         .padding([6.0, 2.0])
@@ -269,7 +269,7 @@ fn env_card<'a>(
         content = content.push(
             button(text(label).size(11.5).font(UI))
                 .padding([7.0, 11.0])
-                .style(style::filled(CARD, TEXT))
+                .style(style::filled(SURFACE, TEXT))
                 .on_press(message),
         );
     }
@@ -277,7 +277,7 @@ fn env_card<'a>(
         .width(Fill)
         .height(132.0)
         .padding(14.0)
-        .style(style::boxed(CARD, Color::TRANSPARENT, 10.0))
+        .style(style::boxed(SURFACE, Color::TRANSPARENT, 10.0))
         .into()
 }
 
@@ -359,7 +359,7 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         let color = if entry.starts_with("[Tessera] Игра запущена")
             || entry.starts_with("[Tessera] Game started")
         {
-            PRIMARY
+            ACCENT
         } else {
             TEXT_SECONDARY
         };
@@ -386,7 +386,7 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                 TEXT,
             ))
             .padding([6.0, 10.0])
-            .style(style::filled(CARD, TEXT))
+            .style(style::filled(SURFACE, TEXT))
             .on_press(Message::Copy(all)),
         );
     }
@@ -394,6 +394,6 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         .width(Fill)
         .height(Fill)
         .padding(14.0)
-        .style(style::boxed(INSET, LINE, 10.0))
+        .style(style::boxed(INSET, BORDER, 10.0))
         .into()
 }

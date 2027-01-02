@@ -49,9 +49,9 @@ fn tag<'a>(app: &'a Tessera, slug: &'static str, label: &'static str) -> Element
         ]
         .align_y(Center),
         if excluded {
-            Color { a: 0.5, ..DANGER }
+            alpha(DANGER, 0.5)
         } else {
-            LINE_STRONG
+            BORDER_HOVER
         },
     )
     .into()
@@ -59,7 +59,7 @@ fn tag<'a>(app: &'a Tessera, slug: &'static str, label: &'static str) -> Element
 
 pub(super) fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
     let title = |label: &'static str| text(label).size(12.0).font(BOLD);
-    let side = |label, selected, message| framed(chip(label, selected, message), LINE_STRONG);
+    let side = |label, selected, message| framed(chip(label, selected, message), BORDER_HOVER);
 
     let mut tags_row = row![].spacing(6.0);
     let kind = app.catalog_kind();
@@ -110,6 +110,6 @@ pub(super) fn filters<'a>(app: &'a Tessera) -> Element<'a, Message> {
             bottom: 12.0,
             left: 12.0,
         })
-        .style(style::boxed(CARD, Color::TRANSPARENT, 12.0))
+        .style(style::boxed(SURFACE, Color::TRANSPARENT, 12.0))
         .into()
 }
