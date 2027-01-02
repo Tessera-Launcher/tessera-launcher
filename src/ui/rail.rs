@@ -15,7 +15,7 @@ fn hint<'a>(content: impl Into<Element<'a, Message>>, label: &'a str) -> Element
         content,
         container(text(label).size(12.0))
             .padding([7.0, 10.0])
-            .style(style::floating(INPUT, TEXT_MUTED, 8.0)),
+            .style(style::floating(INSET, TEXT_MUTED, 8.0)),
         tooltip::Position::Right,
     )
     .gap(6.0)
@@ -31,11 +31,13 @@ fn item<'a>(
 ) -> Element<'a, Message> {
     let key = Anim::Rail(label);
     let t = app.anims.value(&key);
-    let idle = Color::from_rgb8(0x86, 0x8d, 0x85);
     let (color, background) = if selected {
-        (PRIMARY, SELECTED)
+        (ACCENT, SELECTED)
     } else {
-        (mix(idle, TEXT, t), mix(Color::TRANSPARENT, CARD_HOVER, t))
+        (
+            mix(RAIL_ICON, TEXT, t),
+            mix(Color::TRANSPARENT, SURFACE_HOVER, t),
+        )
     };
     let button = button(
         container(icon(data, 16.0, color))
@@ -78,7 +80,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
 
     let launch = hint(
         button(
-            container(icon(icons::PLAY, 14.0, PRIMARY_INK))
+            container(icon(icons::PLAY, 14.0, ACCENT_INK))
                 .center_x(Fill)
                 .center_y(Fill),
         )

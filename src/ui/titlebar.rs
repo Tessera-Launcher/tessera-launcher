@@ -147,11 +147,7 @@ fn window_button<'a>(
 ) -> Element<'a, Message> {
     let key = Anim::Window(index);
     let t = app.anims.value(&key);
-    let target = if index == 2 {
-        Color::from_rgb8(0xc4, 0x2b, 0x1c)
-    } else {
-        HOVER
-    };
+    let target = if index == 2 { CLOSE_HOVER } else { HOVER };
     let background = mix(Color::TRANSPARENT, target, t);
     let radius =
         iced::border::Radius::default().top_right(if index == 2 { app.radius() } else { 0.0 });
@@ -225,9 +221,9 @@ fn tab<'a>(app: &'a Tessera, build: &'a Build, active: bool, limit: usize) -> El
         .on_press(Message::CloseTab(build.id));
 
     let background = if active {
-        Color::from_rgb8(0x21, 0x21, 0x21)
+        TAB_ACTIVE
     } else {
-        mix(Color::TRANSPARENT, CARD_HOVER, t)
+        mix(Color::TRANSPARENT, SURFACE_HOVER, t)
     };
     let body = container(
         row![select, close]

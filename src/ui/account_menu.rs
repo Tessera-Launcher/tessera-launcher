@@ -23,7 +23,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             container(Space::new())
                 .width(6.0)
                 .height(6.0)
-                .style(style::boxed(PRIMARY, Color::TRANSPARENT, 3.0))
+                .style(style::boxed(ACCENT, Color::TRANSPARENT, 3.0))
                 .into()
         } else {
             Space::new().width(6.0).into()
@@ -74,7 +74,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     container(list)
         .width(WIDTH)
         .padding(4.0)
-        .style(style::floating(CARD, LINE_STRONG, 9.0))
+        .style(style::floating(SURFACE, BORDER_HOVER, 9.0))
         .into()
 }
 

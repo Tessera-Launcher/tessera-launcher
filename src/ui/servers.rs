@@ -85,7 +85,7 @@ fn server_row<'a>(app: &'a Tessera, server: &'a Server) -> Element<'a, Message> 
         TEXT
     };
     let dot_color = match online {
-        Some(true) => PRIMARY,
+        Some(true) => ACCENT,
         Some(false) => BADGE,
         None => TEXT_MUTED,
     };
@@ -175,7 +175,7 @@ fn details(app: &Tessera, server: &Server, ping: Option<Option<Status>>) -> Stri
 
 fn play_button<'a>(address: &str) -> Element<'a, Message> {
     button(
-        container(icon(icons::PLAY, 10.0, PRIMARY_INK))
+        container(icon(icons::PLAY, 10.0, ACCENT_INK))
             .center_x(Fill)
             .center_y(Fill),
     )

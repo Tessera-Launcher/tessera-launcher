@@ -105,7 +105,7 @@ fn notifications(app: &Tessera) -> Element<'_, Message> {
         .width(300.0)
         .max_height(360.0)
         .padding(14.0)
-        .style(style::floating(CARD, LINE_STRONG, 10.0));
+        .style(style::floating(SURFACE, BORDER_HOVER, 10.0));
 
     let placed = container(opaque(panel))
         .width(Fill)
@@ -170,10 +170,7 @@ fn modal(app: &Tessera, radius: f32) -> Element<'_, Message> {
         .center_y(Fill)
         .padding(Padding::ZERO.top(14.0 * (1.0 - shown)))
         .style(style::boxed(
-            Color {
-                a: 0.75 * shown,
-                ..Color::BLACK
-            },
+            alpha(Color::BLACK, 0.75 * shown),
             Color::TRANSPARENT,
             radius,
         ));
@@ -187,7 +184,7 @@ fn toast(app: &Tessera) -> Element<'_, Message> {
     let card = container(text(message).size(11.5))
         .max_width(380.0)
         .padding([10.0, 14.0])
-        .style(style::floating(CARD, LINE_STRONG, 8.0));
+        .style(style::floating(SURFACE, BORDER_HOVER, 8.0));
     container(card)
         .width(Fill)
         .height(Fill)
@@ -256,15 +253,12 @@ fn drop_hint<'a>(radius: f32) -> Element<'a, Message> {
             .font(SEMIBOLD),
     )
     .padding([14.0, 22.0])
-    .style(style::boxed(BADGE, LINE_STRONG, 10.0));
+    .style(style::boxed(BADGE, BORDER_HOVER, 10.0));
     container(hint)
         .center_x(Fill)
         .center_y(Fill)
         .style(style::boxed(
-            Color {
-                a: 0.7,
-                ..BACKGROUND
-            },
+            alpha(BACKGROUND, 0.7),
             Color::TRANSPARENT,
             radius,
         ))
