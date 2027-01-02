@@ -65,10 +65,9 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
     let servers = button(
         row![
             icon(icons::GLOBE, 13.0, TEXT_SECONDARY),
-            text(tr!("Серверы", "Servers")).size(12.0).font(MEDIUM),
+            text(tr!("Серверы", "Servers")).size(12.0).font(UI),
             text(app.library.servers.len().to_string())
                 .size(10.0)
-                .font(MONO)
                 .color(TEXT_MUTED),
         ]
         .spacing(6.0)
