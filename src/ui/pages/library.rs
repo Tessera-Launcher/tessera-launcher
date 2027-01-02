@@ -47,7 +47,6 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
             }
         ))
         .size(10.5)
-        .font(MONO)
         .color(TEXT_MUTED),
         Space::new().width(Fill),
         button(labelled(icons::FOLDER, tr!("Группа", "Group"), TEXT))
@@ -86,8 +85,11 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         let selected = app.group.as_deref() == value;
         button(
             row![
-                text(label).size(11.5).font(MEDIUM),
-                text(count.to_string()).size(10.0).color(TEXT_MUTED),
+                text(label).size(11.5).font(UI),
+                text(count.to_string())
+                    .font(UI)
+                    .size(10.0)
+                    .color(TEXT_MUTED),
             ]
             .spacing(5.0)
             .align_y(Center),
