@@ -33,7 +33,7 @@ fn results<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element<'a, Messag
             tr!("Каталог не загрузился", "Couldn't load the catalog"),
             error.as_str(),
             Some(
-                button(text(tr!("Повторить", "Retry")).size(12.0).font(SEMIBOLD))
+                button(text(tr!("Повторить", "Retry")).size(12.0).font(UI))
                     .padding([8.0, 14.0])
                     .style(style::primary)
                     .on_press(Message::Section(Section::Catalog))
@@ -96,7 +96,7 @@ fn results<'a>(app: &'a Tessera, build: Option<&'a Build>) -> Element<'a, Messag
 fn pager<'a>(app: &'a Tessera) -> Element<'a, Message> {
     let step = |label: &'static str, message: Option<Message>| {
         let color = if message.is_some() { TEXT } else { TEXT_MUTED };
-        button(text(label).size(11.5).font(MEDIUM).color(color))
+        button(text(label).size(11.5).font(UI).color(color))
             .padding([6.0, 14.0])
             .style(style::filled(CARD, color))
             .on_press_maybe(message)
