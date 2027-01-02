@@ -6,7 +6,7 @@ use iced::{Center, Color, Element, Fill};
 use crate::app::Tessera;
 use crate::backend::folders;
 use crate::message::{Folder, Message};
-use crate::model::{Account, Language};
+use crate::model::{Account, Language, LogLevel};
 use crate::theme::*;
 use crate::ui::pages::build::PAD;
 use crate::ui::style;
@@ -195,6 +195,27 @@ impl fmt::Display for Tongue {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Detail(LogLevel);
+
+const LEVELS: [Detail; 4] = [
+    Detail(LogLevel::Errors),
+    Detail(LogLevel::Warnings),
+    Detail(LogLevel::Info),
+    Detail(LogLevel::Debug),
+];
+
+impl fmt::Display for Detail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.0 {
+            LogLevel::Errors => tr!("Только ошибки", "Errors only"),
+            LogLevel::Warnings => tr!("Ошибки и предупреждения", "Errors and warnings"),
+            LogLevel::Info => tr!("Обычный", "Normal"),
+            LogLevel::Debug => tr!("Подробный", "Detailed"),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Every(u16);
 
 impl fmt::Display for Every {
@@ -255,6 +276,36 @@ fn interface(app: &Tessera) -> Element<'_, Message> {
     )
 }
 
+fn diagnostics(app: &Tessera) -> Element<'_, Message> {
+    column![
+        setting(
+            tr!("Уровень логирования", "Log level"),
+            choice(&LEVELS, Detail(app.library.prefs.log_level), |d| {
+                Message::SetLogLevel(d.0)
+            }),
+        ),
+        row![
+            action(
+                tr!("Открыть папку логов", "Open logs folder"),
+                Some(Message::OpenLogs)
+            ),
+            action(
+                tr!("Экспортировать отчёт", "Export report"),
+                Some(Message::ExportReport)
+            ),
+        ]
+        .spacing(8.0),
+        text(tr!(
+            "Отчёт содержит логи, список сборок и сведения о системе. Токены и имена аккаунтов скрываются.",
+            "The report holds logs, your builds and system details. Tokens and account names are hidden."
+        ))
+        .size(11.0)
+        .color(TEXT_MUTED),
+    ]
+    .spacing(10.0)
+    .into()
+}
+
 fn servers(app: &Tessera) -> Element<'_, Message> {
     let prefs = app.library.prefs;
     column![
@@ -291,6 +342,7 @@ pub fn view(app: &Tessera) -> Element<'_, Message> {
         section(tr!("Интерфейс", "Interface"), interface(app)),
         section(tr!("Серверы", "Servers"), servers(app)),
         section(tr!("Папки", "Folders"), storage(app)),
+        section(tr!("Диагностика", "Diagnostics"), diagnostics(app)),
     ]
     .spacing(12.0)
     .max_width(720.0);
