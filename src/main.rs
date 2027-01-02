@@ -24,6 +24,11 @@ fn main() -> anyhow::Result<()> {
     let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
     app::set_offset(offset);
 
+    let window = backend::storage::window();
+    let size = window.map_or(INITIAL_SIZE, |w| {
+        Size::new(w.width.max(MIN_SIZE.width), w.height.max(MIN_SIZE.height))
+    });
+
     application(app::Tessera::new, app::Tessera::update, app::Tessera::view)
         .title("Tessera")
         .theme(app::Tessera::theme)
@@ -38,7 +43,9 @@ fn main() -> anyhow::Result<()> {
         })
         .subscription(app::Tessera::subscription)
         .window(window::Settings {
-            size: INITIAL_SIZE,
+            size,
+            maximized: window.is_some_and(|w| w.maximized),
+            exit_on_close_request: false,
             min_size: Some(MIN_SIZE),
             position: window::Position::Centered,
             decorations: false,

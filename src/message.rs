@@ -66,6 +66,7 @@ pub enum Message {
     WindowReady(Option<window::Id>),
     WindowChanged(window::Id),
     WindowState(window::Id, bool),
+    WindowSize(Size),
     WindowPosition(Option<Point>),
     MonitorSize(window::Id, Option<Size>),
     DragWindow,
