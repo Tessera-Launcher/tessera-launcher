@@ -27,7 +27,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
     let mut loaders = row![].spacing(6.0);
     for loader in Loader::ALL {
         loaders = loaders.push(
-            button(container(text(loader.label()).size(11.5).font(MEDIUM)).center_x(Fill))
+            button(container(text(loader.label()).size(11.5).font(UI)).center_x(Fill))
                 .width(Fill)
                 .padding([8.0, 0.0])
                 .style(style::chip(form.loader == loader))
@@ -113,11 +113,10 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
         })
         .style(style::memory_slider),
         row![
-            text("1G").size(9.0).font(MONO).color(TEXT_MUTED),
+            text("1G").size(9.0).color(TEXT_MUTED),
             container(text(hint).size(10.0).color(TEXT_MUTED)).center_x(Fill),
             text(format!("{}G", app.memory.max()))
                 .size(9.0)
-                .font(MONO)
                 .color(TEXT_MUTED),
         ]
         .align_y(Center),
@@ -169,6 +168,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
                         (!form.group.is_empty()).then(|| form.group.clone()),
                         |g| Message::Form(Field::Group(g)),
                     )
+                    .font(UI)
                     .placeholder(tr!("Без группы", "No group"))
                     .width(Fill)
                     .text_size(12.0)
@@ -181,6 +181,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
                     pick_list(javas, Some(Java(major, form.gc)), |j: Java| {
                         Message::Form(Field::Gc(j.1))
                     })
+                    .font(UI)
                     .width(Fill)
                     .text_size(12.0)
                     .padding(9.0)
@@ -211,7 +212,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
                 .size(11.0)
                 .color(DANGER)
                 .width(Fill),
-                button(text(tr!("Повторить", "Retry")).size(11.0).font(SEMIBOLD))
+                button(text(tr!("Повторить", "Retry")).size(11.0).font(UI))
                     .padding([3.0, 9.0])
                     .style(style::primary)
                     .on_press(Message::RetryVersions),
@@ -239,7 +240,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
             tr!("Удалить", "Delete")
         };
         let mut left = row![
-            button(text(label).size(11.5).font(SEMIBOLD).color(DANGER))
+            button(text(label).size(11.5).font(UI).color(DANGER))
                 .padding([8.0, 8.0])
                 .style(style::ghost(DANGER))
                 .on_press(Message::DeleteBuild)
@@ -250,7 +251,7 @@ pub(super) fn build<'a>(app: &'a Tessera, form: &'a Form) -> Element<'a, Message
                 button(
                     text(tr!("Экспорт .mrpack", "Export .mrpack"))
                         .size(11.5)
-                        .font(MEDIUM),
+                        .font(UI),
                 )
                 .padding([8.0, 8.0])
                 .style(style::ghost(TEXT))
@@ -286,7 +287,7 @@ fn identity<'a>(form: &'a Form) -> Element<'a, Message> {
         .on_press(Message::PickAvatar)
         .interaction(Interaction::Pointer);
     let link = |label: &'static str, message: Message| {
-        button(text(label).size(10.5).color(TEXT_MUTED))
+        button(text(label).font(UI).size(10.5).color(TEXT_MUTED))
             .padding(0)
             .style(style::ghost(TEXT_MUTED))
             .on_press(message)
