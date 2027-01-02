@@ -43,7 +43,7 @@ pub(super) struct Card<'a> {
 pub(super) fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     let title = if data.dimmed { TEXT_MUTED } else { TEXT };
     let mut bottom = row![
-        text(data.stats).size(9.5).font(MONO).color(TEXT_MUTED),
+        text(data.stats).size(9.5).color(TEXT_MUTED),
         Space::new().width(Fill),
     ]
     .spacing(10.0)
@@ -54,7 +54,7 @@ pub(super) fn card<'a>(data: Card<'a>, actions: Vec<Element<'a, Message>>) -> El
 
     let info = column![
         text(data.name).size(14.0).font(BOLD).color(title),
-        text(data.meta).size(10.5).font(MONO).color(TEXT_MUTED),
+        text(data.meta).size(10.5).color(TEXT_MUTED),
         container(text(data.description).size(11.5).color(if data.dimmed {
             TEXT_MUTED
         } else {
