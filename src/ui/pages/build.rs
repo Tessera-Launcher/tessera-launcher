@@ -53,7 +53,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         container(
             row![
                 icon(icons::MORE, 13.0, TEXT_SECONDARY),
-                text(tr!("Ещё", "More")).size(11.5).font(MEDIUM),
+                text(tr!("Ещё", "More")).size(11.5).font(UI),
                 icon(icons::CHEVRON_DOWN, 11.0, TEXT_MUTED),
             ]
             .spacing(6.0)
@@ -72,10 +72,7 @@ pub fn view<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
             .size(22.0)
             .font(BOLD)
             .wrapping(text::Wrapping::None),
-        text(build.version_line())
-            .size(11.0)
-            .font(MONO)
-            .color(TEXT_SECONDARY),
+        text(build.version_line()).size(11.0).color(TEXT_SECONDARY),
     ]
     .spacing(5.0);
 
@@ -162,7 +159,7 @@ pub fn menu<'a>(build: &Build) -> Element<'a, Message> {
         button(
             row![
                 icon(glyph, 13.0, TEXT_SECONDARY),
-                text(label).size(11.5).font(MEDIUM),
+                text(label).size(11.5).font(UI),
             ]
             .spacing(9.0)
             .align_y(Center),
@@ -223,9 +220,14 @@ fn tab<'a>(
     } else {
         mix(TEXT_SECONDARY, TEXT, app.anims.value(&key))
     };
-    let mut content = row![text(label).size(12.0).font(MEDIUM).color(color)]
-        .spacing(6.0)
-        .align_y(Center);
+    let mut content = row![
+        text(label)
+            .size(12.0)
+            .font(if active { UI_STRONG } else { UI })
+            .color(color)
+    ]
+    .spacing(6.0)
+    .align_y(Center);
     if let Some(count) = count {
         content = content.push(badge(count.to_string()));
     }
@@ -260,12 +262,12 @@ fn env_card<'a>(
     let mut content = column![
         overview::title(title, kicker),
         text(value).size(14.0).font(BOLD),
-        text(note).size(10.5).font(MONO).color(TEXT_SECONDARY),
+        text(note).size(10.5).color(TEXT_SECONDARY),
     ]
     .spacing(10.0);
     if let Some((label, message)) = action {
         content = content.push(
-            button(text(label).size(11.5).font(MEDIUM))
+            button(text(label).size(11.5).font(UI))
                 .padding([7.0, 11.0])
                 .style(style::filled(CARD, TEXT))
                 .on_press(message),
@@ -361,7 +363,7 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
         } else {
             TEXT_SECONDARY
         };
-        list = list.push(text(entry).size(10.5).font(MONO).color(color));
+        list = list.push(text(entry).size(10.5).color(color));
     }
     let empty = all.is_empty();
     if empty {
@@ -371,7 +373,6 @@ fn logs<'a>(app: &'a Tessera, build: &'a Build) -> Element<'a, Message> {
                 "Start the game and its output will appear here."
             ))
             .size(10.5)
-            .font(MONO)
             .color(TEXT_MUTED),
         );
     }
