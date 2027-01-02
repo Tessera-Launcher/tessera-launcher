@@ -30,7 +30,7 @@ pub const PRIMARY_INK: Color = gray(0x11);
 pub const DANGER: Color = Color::from_rgb8(0xf0, 0x6c, 0x6c);
 pub const BADGE_RED: Color = Color::from_rgb8(0xe5, 0x45, 0x45);
 
-pub const REGULAR: Font = Font::with_name("Inter");
+pub const REGULAR: Font = Font::with_name("Geist");
 pub const MEDIUM: Font = Font {
     weight: Weight::Medium,
     ..REGULAR
@@ -43,4 +43,11 @@ pub const BOLD: Font = Font {
     weight: Weight::Bold,
     ..REGULAR
 };
-pub const MONO: Font = Font::with_name("JetBrains Mono");
+pub const UI: Font = Font {
+    weight: Weight::Medium,
+    ..Font::with_name("Golos UI")
+};
+pub const UI_STRONG: Font = Font {
+    weight: Weight::Bold,
+    ..UI
+};
