@@ -28,7 +28,7 @@ pub(super) fn crash<'a>(
     ]
     .spacing(8.0);
     let secondary = |label: &'static str, message: Message| {
-        button(text(label).size(11.5).font(MEDIUM))
+        button(text(label).size(11.5).font(UI))
             .padding([8.0, 12.0])
             .style(style::filled(CARD, TEXT))
             .on_press(message)
@@ -40,14 +40,10 @@ pub(super) fn crash<'a>(
         ),
         Space::new().width(Fill),
         secondary(tr!("Закрыть", "Close"), Message::CloseModal),
-        button(
-            text(tr!("Открыть логи", "Open logs"))
-                .size(11.5)
-                .font(SEMIBOLD)
-        )
-        .padding([8.0, 12.0])
-        .style(style::primary)
-        .on_press(Message::ShowLogs(build)),
+        button(text(tr!("Открыть логи", "Open logs")).size(11.5).font(UI))
+            .padding([8.0, 12.0])
+            .style(style::primary)
+            .on_press(Message::ShowLogs(build)),
     ]
     .spacing(8.0)
     .align_y(Center);
