@@ -3,10 +3,19 @@ use std::path::PathBuf;
 
 use lighty_launcher::prelude::AppState;
 
-use crate::model::{Library, VERSION};
+use crate::model::{Library, VERSION, WindowMemory};
 
 fn path() -> PathBuf {
     AppState::data_dir().join("launcher.json")
+}
+
+pub fn window() -> Option<WindowMemory> {
+    #[derive(serde::Deserialize)]
+    struct Saved {
+        window: Option<WindowMemory>,
+    }
+    let text = fs::read_to_string(path()).ok()?;
+    serde_json::from_str::<Saved>(&text).ok()?.window
 }
 
 pub fn load() -> (Library, Option<String>) {

@@ -194,6 +194,17 @@ pub struct Library {
     pub folders: Folders,
     #[serde(default)]
     pub prefs: Prefs,
+    #[serde(default)]
+    pub active_build: Option<u64>,
+    #[serde(default)]
+    pub window: Option<WindowMemory>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WindowMemory {
+    pub width: f32,
+    pub height: f32,
+    pub maximized: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +263,14 @@ impl Library {
                 .unwrap_or(usize::MAX)
         });
         tabs
+    }
+
+    pub fn start_build(&self) -> Option<u64> {
+        let tabs = self.tabs();
+        tabs.iter()
+            .find(|b| Some(b.id) == self.active_build)
+            .or(tabs.first())
+            .map(|b| b.id)
     }
 
     pub fn sync_tabs(&mut self) {
